@@ -111,7 +111,10 @@ export function createConfig({ tsconfigRootDir, browser = false }) {
     {
       files: ['**/*.{js,mjs,cjs}'],
       ...tseslint.configs.disableTypeChecked,
-      languageOptions: { globals: { ...globals.node } },
+      languageOptions: {
+        ...tseslint.configs.disableTypeChecked.languageOptions,
+        globals: { ...globals.node },
+      },
     },
   ];
 }

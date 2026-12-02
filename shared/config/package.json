@@ -10,7 +10,10 @@
     "./tsconfig.node.json": "./tsconfig.node.json",
     "./eslint": "./eslint.js",
     "./prettier": "./prettier.js",
-    "./vitest": "./vitest.js"
+    "./vitest": {
+      "types": "./vitest.d.ts",
+      "default": "./vitest.js"
+    }
   },
   "scripts": {
     "lint": "eslint .",
