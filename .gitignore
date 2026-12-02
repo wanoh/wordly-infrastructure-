@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+.next/
+out/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# hardhat
+smartContracts/artifacts/
+smartContracts/cache/
+smartContracts/ignition/deployments/chain-31337/
+
+# env & secrets (only .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+*.log
+.idea/
