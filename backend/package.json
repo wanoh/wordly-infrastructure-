@@ -1,0 +1,52 @@
+{
+  "name": "backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Wordplay API, Socket.IO, workers and indexer (one codebase, PROCESS_TYPE selects)",
+  "scripts": {
+    "dev": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json && cp -R src/db/migrations dist/db/migrations",
+    "start": "node dist/server.js",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/migrate-cli.ts",
+    "openapi:generate": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/http/openapi-cli.ts"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "9.1.0",
+    "@wordplay/game-engine": "workspace:*",
+    "@wordplay/schemas": "workspace:*",
+    "compression": "1.8.2",
+    "cookie-parser": "1.4.7",
+    "cors": "2.8.6",
+    "drizzle-orm": "0.45.4",
+    "express": "5.3.0",
+    "helmet": "8.3.0",
+    "ioredis": "6.1.0",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "11.14.0",
+    "@testcontainers/redis": "11.14.0",
+    "@types/compression": "1.8.1",
+    "@types/cookie-parser": "1.4.10",
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
+    "@types/supertest": "7.2.1",
+    "@wordplay/config": "workspace:*",
+    "drizzle-kit": "0.31.11",
+    "eslint": "catalog:",
+    "supertest": "7.3.2",
+    "testcontainers": "11.14.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

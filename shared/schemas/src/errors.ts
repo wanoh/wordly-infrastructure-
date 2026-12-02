@@ -27,6 +27,8 @@ export const ERROR_CODES = [
   'TX_ALREADY_USED',
   'CHAIN_UNAVAILABLE',
   'MAINTENANCE',
+  // Not in Backend PRD §5 list: needed for unexpected 500s (DECISIONS_LOG M1-6).
+  'INTERNAL_ERROR',
 ] as const;
 
 export const ErrorCode = z.enum(ERROR_CODES);

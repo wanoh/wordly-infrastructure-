@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig } from '../src/config/env.ts';
+import { testEnv } from './helpers/env.ts';
+
+const prod = {
+  NODE_ENV: 'production',
+  PUBLIC_API_ORIGIN: 'https://api.wordplay.example',
+  ALLOWED_ORIGINS: 'https://mini.wordplay.example',
+};
+
+describe('loadConfig', () => {
+  it('parses a valid environment with typed values and defaults', () => {
+    const config = loadConfig(testEnv({ DAILY_TZ: undefined }));
+    expect(config.PORT).toBe(4000);
+    expect(config.CHAIN_ID).toBe(11142220);
+    expect(config.ALLOWED_ORIGINS).toEqual(['http://localhost:3000', 'http://localhost:3001']);
+    expect(config.DAILY_TZ).toBe('UTC');
+  });
+
+  it('reports every missing variable by name', () => {
+    const run = () => loadConfig({});
+    expect(run).toThrow(ConfigError);
+    expect(run).toThrow(/DATABASE_URL: is required/);
+    expect(run).toThrow(/SESSION_SECRET: is required/);
+  });
+
+  it('never echoes values in the error (they may be secrets)', () => {
+    const leaked = 'hunter2-not-long-enough';
+    try {
+      loadConfig(testEnv({ SESSION_SECRET: leaked }));
+      expect.unreachable();
+    } catch (err) {
+      expect(String(err)).toMatch(/SESSION_SECRET: must be at least 32 characters/);
+      expect(String(err)).not.toContain(leaked);
+    }
+  });
+
+  it.each([
+    ['CHAIN_ID', '44787'], // Alfajores is retired
+    ['CHAIN_ID', '1'],
+    ['DATABASE_URL', 'mysql://localhost/x'],
+    ['REDIS_URL', 'http://localhost:6379'],
+    ['ALLOWED_ORIGINS', 'http://localhost:3000/path'],
+    ['ALLOWED_ORIGINS', ' , '],
+    ['PUBLIC_API_ORIGIN', 'http://localhost:4000/'],
+    ['DAILY_TZ', 'Mars/Olympus'],
+    ['PORT', '70000'],
+    ['PROCESS_TYPE', 'cron'],
+  ])('rejects %s=%j', (key, value) => {
+    expect(() => loadConfig(testEnv({ [key]: value }))).toThrow(new RegExp(key));
+  });
+
+  it('accepts a valid IANA time zone', () => {
+    expect(loadConfig(testEnv({ DAILY_TZ: 'Africa/Lagos' })).DAILY_TZ).toBe('Africa/Lagos');
+  });
+
+  describe('production', () => {
+    const secrets = {
+      SESSION_SECRET: 'a'.repeat(32),
+      DEVICE_CRED_PEPPER: 'b'.repeat(32),
+      PLAYER_REF_SECRET: 'c'.repeat(32),
+    };
+
+    it('accepts https origins and distinct secrets', () => {
+      expect(loadConfig(testEnv({ ...prod, ...secrets })).NODE_ENV).toBe('production');
+    });
+
+    it('requires https, non-localhost origins', () => {
+      const run = () =>
+        loadConfig(
+          testEnv({ ...secrets, NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://localhost' }),
+        );
+      expect(run).toThrow(/PUBLIC_API_ORIGIN: must be https/);
+      expect(run).toThrow(/ALLOWED_ORIGINS\.0: must be https/);
+    });
+
+    it('requires distinct secrets', () => {
+      const same = 'x'.repeat(32);
+      expect(() =>
+        loadConfig(
+          testEnv({
+            ...prod,
+            SESSION_SECRET: same,
+            DEVICE_CRED_PEPPER: same,
+            PLAYER_REF_SECRET: same,
+          }),
+        ),
+      ).toThrow(/must all differ/);
+    });
+  });
+});

@@ -72,7 +72,7 @@ describe('enums', () => {
   });
   it('error codes are unique and complete', () => {
     expect(new Set(ERROR_CODES).size).toBe(ERROR_CODES.length);
-    expect(ERROR_CODES).toHaveLength(25);
+    expect(ERROR_CODES).toHaveLength(26);
     expect(ErrorCode.safeParse('NOT_A_CODE').success).toBe(false);
   });
   it('feature keys', () => {

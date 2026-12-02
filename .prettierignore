@@ -7,3 +7,6 @@ docs/**
 # Prose is owner-authored; do not reflow it.
 *.md
 pnpm-workspace.yaml
+# Generated
+backend/openapi.json
+backend/src/db/migrations/meta/**

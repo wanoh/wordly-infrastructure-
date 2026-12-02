@@ -1,0 +1,195 @@
+import { ErrorEnvelope, HealthReadyResponse } from '@wordplay/schemas';
+import express from 'express';
+import { pino } from 'pino';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { createApp } from '../src/app.ts';
+import { AppError, ERROR_STATUS, errorHandler, notFoundHandler } from '../src/http/errors.ts';
+import { requestContext } from '../src/http/request-context.ts';
+
+const logger = pino({ level: 'silent' });
+const errorOf = (res: { body: unknown }) => ErrorEnvelope.parse(res.body).error;
+const issuesOf = (res: { body: unknown }) =>
+  z.object({ issues: z.array(z.object({ path: z.array(z.string()) })) }).parse(errorOf(res).details)
+    .issues;
+const ok = () => Promise.resolve();
+const config = {
+  NODE_ENV: 'test' as const,
+  ALLOWED_ORIGINS: ['http://localhost:3000'],
+};
+const app = (readiness = { database: ok, redis: ok }, nodeEnv: 'test' | 'production' = 'test') =>
+  createApp({ config: { ...config, NODE_ENV: nodeEnv }, logger, readiness });
+
+describe('health', () => {
+  it('live → 200, not cacheable', async () => {
+    const res = await request(app()).get('/health/live');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('ready → 200 when every check passes', async () => {
+    const res = await request(app()).get('/health/ready');
+    expect(res.status).toBe(200);
+    expect(HealthReadyResponse.parse(res.body)).toEqual({
+      status: 'ok',
+      checks: { database: 'ok', redis: 'ok' },
+    });
+  });
+
+  it('ready → 503 when a check fails', async () => {
+    const res = await request(
+      app({ database: ok, redis: () => Promise.reject(new Error('down')) }),
+    ).get('/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ status: 'unavailable', checks: { database: 'ok', redis: 'fail' } });
+  });
+
+  it('ready → 503 when a check hangs past the timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const pending = request(
+        app({ database: () => new Promise<never>(() => undefined), redis: ok }),
+      )
+        .get('/health/ready')
+        .then((r) => r);
+      await vi.waitFor(() => {
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      const res = await pending;
+      expect(res.status).toBe(503);
+      expect(HealthReadyResponse.parse(res.body).checks).toEqual({ database: 'fail', redis: 'ok' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('request id', () => {
+  it('echoes a well-formed inbound id', async () => {
+    const res = await request(app()).get('/health/live').set('X-Request-Id', 'abc-123_DEF.9');
+    expect(res.headers['x-request-id']).toBe('abc-123_DEF.9');
+  });
+
+  it.each(['short', 'x'.repeat(65), 'bad id with spaces', '<script>'])(
+    'replaces malformed inbound id %j',
+    async (inbound) => {
+      const res = await request(app()).get('/health/live').set('X-Request-Id', inbound);
+      expect(res.headers['x-request-id']).not.toBe(inbound);
+      expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    },
+  );
+});
+
+describe('security headers & CORS', () => {
+  it('sets helmet headers and hides the framework', async () => {
+    const res = await request(app()).get('/health/live');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('allows configured origins with credentials', async () => {
+    const res = await request(app())
+      .options('/health/live')
+      .set('Origin', 'http://localhost:3000')
+      .set('Access-Control-Request-Method', 'POST');
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(res.headers['access-control-allow-headers']).toContain('Idempotency-Key');
+  });
+
+  it('does not allow other origins', async () => {
+    const res = await request(app()).get('/health/live').set('Origin', 'https://evil.example');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('error envelope', () => {
+  it('unknown route → 404 NOT_FOUND envelope with request id', async () => {
+    const res = await request(app()).get('/v1/nope').set('X-Request-Id', 'req-12345678');
+    expect(res.status).toBe(404);
+    expect(ErrorEnvelope.parse(res.body)).toEqual({
+      error: { code: 'NOT_FOUND', message: 'Route not found', requestId: 'req-12345678' },
+    });
+  });
+
+  // A minimal app with a few throwing routes, wired like the real one.
+  const probeApp = (validateResponses = true) => {
+    const a = express();
+    a.use(requestContext(logger));
+    a.use(express.json({ limit: '1kb' }));
+    a.post('/echo', (req, res) => {
+      res.json(z.object({ guess: z.string().length(5) }).parse(req.body));
+    });
+    a.get('/conflict', () => {
+      throw new AppError('ROOM_FULL', 'Room is full', { details: { capacity: 2 } });
+    });
+    a.get('/boom', () => {
+      throw new Error('secret internal detail');
+    });
+    a.use(notFoundHandler);
+    a.use(errorHandler({ validateResponses }));
+    return a;
+  };
+
+  it('AppError → mapped status and details', async () => {
+    const res = await request(probeApp()).get('/conflict');
+    expect(res.status).toBe(409);
+    expect(errorOf(res)).toMatchObject({ code: 'ROOM_FULL', details: { capacity: 2 } });
+  });
+
+  it('ZodError → 400 VALIDATION_FAILED without echoing the input', async () => {
+    const res = await request(probeApp()).post('/echo').send({ guess: 'TOOLONGSECRET' });
+    expect(res.status).toBe(400);
+    expect(errorOf(res).code).toBe('VALIDATION_FAILED');
+    expect(issuesOf(res)[0]?.path).toEqual(['guess']);
+    expect(JSON.stringify(res.body)).not.toContain('TOOLONGSECRET');
+  });
+
+  it('malformed JSON → 400, oversized body → 413', async () => {
+    const bad = await request(probeApp())
+      .post('/echo')
+      .set('Content-Type', 'application/json')
+      .send('{"guess":');
+    expect(bad.status).toBe(400);
+    expect(errorOf(bad).code).toBe('VALIDATION_FAILED');
+
+    const big = await request(probeApp())
+      .post('/echo')
+      .send({ guess: 'x'.repeat(2048) });
+    expect(big.status).toBe(413);
+  });
+
+  it('unexpected error → 500 INTERNAL_ERROR without leaking the message', async () => {
+    const res = await request(probeApp(false)).get('/boom');
+    expect(res.status).toBe(500);
+    expect(errorOf(res).code).toBe('INTERNAL_ERROR');
+    expect(JSON.stringify(res.body)).not.toContain('secret internal detail');
+  });
+
+  it('every error code has an HTTP status', () => {
+    for (const status of Object.values(ERROR_STATUS)) {
+      expect(status).toBeGreaterThanOrEqual(400);
+      expect(status).toBeLessThan(600);
+    }
+  });
+});
+
+describe('openapi', () => {
+  it('served outside production', async () => {
+    const res = await request(app()).get('/v1/openapi.json');
+    expect(res.status).toBe(200);
+    const doc = z
+      .object({ openapi: z.string(), paths: z.record(z.string(), z.unknown()) })
+      .parse(res.body);
+    expect(doc.openapi).toBe('3.1.0');
+    expect(Object.keys(doc.paths)).toEqual(['/health/live', '/health/ready']);
+  });
+
+  it('not served in production', async () => {
+    const res = await request(app(undefined, 'production')).get('/v1/openapi.json');
+    expect(res.status).toBe(404);
+  });
+});

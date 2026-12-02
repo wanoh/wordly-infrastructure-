@@ -1,0 +1,30 @@
+import { getTableName, is } from 'drizzle-orm';
+import { PgTable } from 'drizzle-orm/pg-core';
+import { describe, expect, it } from 'vitest';
+import * as schema from '../src/db/schema/index.ts';
+import { sqlList } from '../src/db/schema/columns.ts';
+
+describe('db schema', () => {
+  it('defines the M1-6 tables', () => {
+    const tables = Object.values(schema)
+      .filter((value) => is(value, PgTable))
+      .map((table) => getTableName(table))
+      .sort();
+    expect(tables).toEqual([
+      'audit_logs',
+      'auth_identities',
+      'consents',
+      'devices',
+      'feature_flags',
+      'idempotency_records',
+      'player_profiles',
+      'players',
+      'sessions',
+      'wallets',
+    ]);
+  });
+
+  it('sqlList quotes and escapes values', () => {
+    expect(sqlList(['a', "o'k"])).toBe("'a', 'o''k'");
+  });
+});

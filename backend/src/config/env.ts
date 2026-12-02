@@ -1,0 +1,107 @@
+import { ChainId } from '@wordplay/schemas';
+import { z } from 'zod';
+
+const secret = z.string().min(32, 'must be at least 32 characters');
+
+const origin = z.url().refine((value) => new URL(value).origin === value, {
+  error: 'must be a bare origin like https://mini.example.com (no path or trailing slash)',
+});
+
+const originList = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(origin).min(1, 'at least one origin is required'));
+
+const timeZone = z.string().refine(
+  (tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { error: 'must be an IANA time zone' },
+);
+
+/**
+ * Backend PRD §3. Variables for later milestones (chain, payments, identity provider,
+ * relayer) are added to this schema when those milestones start, never before.
+ */
+export const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PROCESS_TYPE: z.enum(['api', 'worker', 'indexer']).default('api'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    PUBLIC_API_ORIGIN: origin,
+    ALLOWED_ORIGINS: originList,
+    COOKIE_DOMAIN: z.string().min(1),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    SESSION_SECRET: secret,
+    DEVICE_CRED_PEPPER: secret,
+    PLAYER_REF_SECRET: secret,
+    CHAIN_ID: z.coerce.number().pipe(ChainId),
+    DAILY_TZ: timeZone.default('UTC'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    const insecure = (value: string) => {
+      const url = new URL(value);
+      return url.protocol !== 'https:' || url.hostname === 'localhost';
+    };
+    if (insecure(env.PUBLIC_API_ORIGIN)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PUBLIC_API_ORIGIN'],
+        message: 'must be https (not localhost) in production',
+      });
+    }
+    env.ALLOWED_ORIGINS.forEach((value, i) => {
+      if (insecure(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ALLOWED_ORIGINS', i],
+          message: 'must be https (not localhost) in production',
+        });
+      }
+    });
+    const secrets = [env.SESSION_SECRET, env.DEVICE_CRED_PEPPER, env.PLAYER_REF_SECRET];
+    if (new Set(secrets).size !== secrets.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SESSION_SECRET'],
+        message: 'SESSION_SECRET, DEVICE_CRED_PEPPER and PLAYER_REF_SECRET must all differ',
+      });
+    }
+  });
+
+export type Config = z.output<typeof EnvSchema>;
+
+export class ConfigError extends Error {
+  override readonly name = 'ConfigError';
+}
+
+/**
+ * Parse and validate the environment. Fails fast with variable names and reasons only;
+ * values are never echoed (they may be secrets).
+ */
+export function loadConfig(env: Readonly<Record<string, string | undefined>>): Config {
+  const result = EnvSchema.safeParse(env);
+  if (result.success) return result.data;
+  const lines = result.error.issues.map((issue) => {
+    const path = issue.path.map(String).join('.') || '(root)';
+    const message =
+      issue.code === 'invalid_type' ? 'is required or has the wrong type' : issue.message;
+    return `  - ${path}: ${message}`;
+  });
+  throw new ConfigError(`Invalid backend configuration:\n${lines.join('\n')}`);
+}

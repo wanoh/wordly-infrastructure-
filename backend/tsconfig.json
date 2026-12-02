@@ -1,0 +1,11 @@
+{
+  "extends": "@wordplay/config/tsconfig.node.json",
+  "compilerOptions": {
+    // Source runs directly under Node type stripping in dev (`.ts` import specifiers);
+    // `tsc -p tsconfig.build.json` rewrites them to `.js` for production.
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true
+  },
+  "include": ["src", "test", "*.config.ts"]
+}
