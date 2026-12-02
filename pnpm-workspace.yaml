@@ -1,0 +1,27 @@
+packages:
+  - backend
+  - miniPayApp
+  - webApp
+  - adminApp
+  - smartContracts
+  - shared/*
+
+# Supply chain (General PRD §17, MiniPay PRD §1.13): refuse package versions
+# published less than 7 days ago (value in minutes).
+minimumReleaseAge: 10080
+
+# Single source of exact versions for shared tooling. Reference with "catalog:".
+catalog:
+  "@eslint/js": 10.0.1
+  "@types/node": 26.6.7
+  "@vitest/coverage-v8": 5.1.1
+  eslint: 10.15.0
+  fast-check: 4.11.0
+  globals: 17.14.0
+  prettier: 3.10.1
+  tsup: 9.0.0
+  turbo: 2.11.13
+  typescript: 6.0.3
+  typescript-eslint: 8.74.0
+  vitest: 5.1.1
+  zod: 4.6.7

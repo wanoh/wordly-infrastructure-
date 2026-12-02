@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+**/dist/**
+**/coverage/**
+**/.next/**
+**/.turbo/**
+docs/**
+# Prose is owner-authored; do not reflow it.
+*.md

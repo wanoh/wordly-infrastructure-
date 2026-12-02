@@ -1,0 +1,25 @@
+{
+  "name": "wordplay",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.1",
+  "engines": {
+    "node": ">=22.14.0",
+    "pnpm": ">=10.16.0"
+  },
+  "scripts": {
+    "dev": "docker compose up -d --wait && turbo run dev --filter=backend --filter=miniPayApp",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && turbo run typecheck lint test"
+  },
+  "devDependencies": {
+    "prettier": "catalog:",
+    "turbo": "catalog:"
+  }
+}
