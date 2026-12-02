@@ -12,9 +12,9 @@ minimumReleaseAge: 10080
 
 # Single source of exact versions for shared tooling. Reference with "catalog:".
 catalog:
-  "@eslint/js": 10.0.1
-  "@types/node": 26.6.7
-  "@vitest/coverage-v8": 5.1.1
+  '@eslint/js': 10.0.1
+  '@types/node': 26.6.7
+  '@vitest/coverage-v8': 5.1.1
   eslint: 10.15.0
   fast-check: 4.11.0
   globals: 17.14.0

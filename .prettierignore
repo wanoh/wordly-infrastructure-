@@ -6,3 +6,4 @@ pnpm-lock.yaml
 docs/**
 # Prose is owner-authored; do not reflow it.
 *.md
+pnpm-workspace.yaml
