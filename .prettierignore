@@ -10,3 +10,5 @@ pnpm-workspace.yaml
 # Generated
 backend/openapi.json
 backend/src/db/migrations/meta/**
+shared/contracts/manifest.json
+shared/contracts/src/generated/**

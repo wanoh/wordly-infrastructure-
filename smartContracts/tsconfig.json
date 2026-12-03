@@ -1,0 +1,8 @@
+{
+  "extends": "@wordplay/config/tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["hardhat.config.ts", "compiler.ts", "scripts", "test", "ignition", "types"]
+}

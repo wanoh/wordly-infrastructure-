@@ -1,0 +1,10 @@
+{
+  "extends": "solhint:recommended",
+  "rules": {
+    "compiler-version": ["error", "0.8.39"],
+    "gas-custom-errors": "error",
+    "no-console": "error",
+    "use-natspec": "off",
+    "func-name-mixedcase": "off"
+  }
+}

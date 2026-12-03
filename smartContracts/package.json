@@ -1,0 +1,34 @@
+{
+  "name": "smartContracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WalletProof and AchievementRegistry (Hardhat 3, viem). Publishes ABIs + addresses to shared/contracts",
+  "scripts": {
+    "build": "hardhat build",
+    "typecheck": "hardhat build --quiet && tsc",
+    "lint": "eslint . && pnpm lint:sol",
+    "lint:sol": "if find contracts -name '*.sol' | grep -q .; then solhint --disc --noPoster --max-warnings 0 -c .solhint.json 'contracts/**/*.sol'; fi && solhint --disc --noPoster --max-warnings 0 -c test/.solhint.json 'test/**/*.sol'",
+    "test": "hardhat test",
+    "export": "hardhat build --quiet && node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/export-artifacts.ts"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ignition": "3.1.10",
+    "@nomicfoundation/hardhat-ignition-viem": "3.1.6",
+    "@nomicfoundation/hardhat-keystore": "3.1.2",
+    "@nomicfoundation/hardhat-network-helpers": "3.0.12",
+    "@nomicfoundation/hardhat-node-test-runner": "3.1.2",
+    "@nomicfoundation/hardhat-toolbox-viem": "5.0.7",
+    "@nomicfoundation/hardhat-verify": "3.1.5",
+    "@nomicfoundation/hardhat-viem": "3.1.0",
+    "@nomicfoundation/hardhat-viem-assertions": "3.1.5",
+    "@nomicfoundation/ignition-core": "3.1.11",
+    "@types/node": "catalog:",
+    "@wordplay/config": "workspace:*",
+    "eslint": "catalog:",
+    "hardhat": "3.22.0",
+    "solhint": "6.2.5",
+    "typescript": "catalog:",
+    "viem": "catalog:"
+  }
+}

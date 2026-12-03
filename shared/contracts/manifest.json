@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "compiler": {
+    "solc": "0.8.39",
+    "evmVersion": "cancun"
+  },
+  "contracts": {},
+  "deployments": {}
+}
