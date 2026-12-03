@@ -6,7 +6,7 @@
   "description": "WalletProof and AchievementRegistry (Hardhat 3, viem). Publishes ABIs + addresses to shared/contracts",
   "scripts": {
     "build": "hardhat build",
-    "typecheck": "hardhat build --quiet && tsc",
+    "typecheck": "tsc",
     "lint": "eslint . && pnpm lint:sol",
     "lint:sol": "if find contracts -name '*.sol' | grep -q .; then solhint --disc --noPoster --max-warnings 0 -c .solhint.json 'contracts/**/*.sol'; fi && solhint --disc --noPoster --max-warnings 0 -c test/.solhint.json 'test/**/*.sol'",
     "test": "hardhat test",
