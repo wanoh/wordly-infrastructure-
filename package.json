@@ -8,7 +8,7 @@
     "pnpm": ">=10.16.0"
   },
   "scripts": {
-    "dev": "docker compose up -d --wait && turbo run dev --filter=backend --filter=miniPayApp",
+    "dev": "docker compose up -d --wait && turbo run dev --filter=backend",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

@@ -6,6 +6,11 @@ import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/env.ts';
 import { players, wallets } from '../../src/db/schema/index.ts';
 import { runMigrations } from '../../src/db/migrate.ts';
+import {
+  PG_CHECK_VIOLATION,
+  PG_UNIQUE_VIOLATION,
+  isConstraintViolation,
+} from '../../src/db/pg-error.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
 import { uuidv7 } from '../../src/lib/uuid.ts';
@@ -24,6 +29,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.allSettled([pool.end(), redis.quit()]);
 });
+
+async function expectViolation(query: PromiseLike<unknown>, code: string, constraint: string) {
+  const err = await Promise.resolve(query).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(isConstraintViolation(err, code, constraint), String(err)).toBe(true);
+}
 
 const address = () => `0x${randomBytes(20).toString('hex')}`;
 
@@ -91,10 +104,9 @@ describe('migrations', () => {
         walletType: 'minipay_eoa',
         verification: 'asserted',
       });
-    await expect(insert(address().toUpperCase().replace('0X', '0x'))).rejects.toThrow(
-      /wallets_address_check/,
-    );
-    await expect(insert('0x1234')).rejects.toThrow(/wallets_address_check/);
+    const upper = address().toUpperCase().replace('0X', '0x');
+    await expectViolation(insert(upper), PG_CHECK_VIOLATION, 'wallets_address_check');
+    await expectViolation(insert('0x1234'), PG_CHECK_VIOLATION, 'wallets_address_check');
   });
 
   it('one active wallet row per (chain, address); unlinked rows do not count', async () => {
@@ -108,8 +120,10 @@ describe('migrations', () => {
       verification: 'asserted' as const,
     });
     const [first] = await db.insert(wallets).values(row(a.id)).returning();
-    await expect(db.insert(wallets).values(row(b.id))).rejects.toThrow(
-      /wallets_active_address_key/,
+    await expectViolation(
+      db.insert(wallets).values(row(b.id)),
+      PG_UNIQUE_VIOLATION,
+      'wallets_active_address_key',
     );
 
     await pool.query('update wallets set unlinked_at = now() where id = $1', [first?.id]);
@@ -117,12 +131,14 @@ describe('migrations', () => {
   });
 
   it('rejects unknown enum values via CHECK constraints', async () => {
-    await expect(
+    await expectViolation(
       pool.query('insert into players (id, public_handle, status) values ($1, $2, $3)', [
         uuidv7(),
         'h-bad-status',
         'banned',
       ]),
-    ).rejects.toThrow(/players_status_check/);
+      PG_CHECK_VIOLATION,
+      'players_status_check',
+    );
   });
 });
