@@ -11,7 +11,8 @@ runs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .nvmrc
-        cache: pnpm
+        # Only cache the pnpm store when we populate it (the post-step fails on a missing path).
+        cache: ${{ inputs.install == 'true' && 'pnpm' || '' }}
     - if: inputs.install == 'true'
       shell: bash
       # ignore-scripts=true comes from .npmrc and is never overridden here.
