@@ -1,0 +1,4 @@
+# Slither for CI (Smart Contracts PRD §2). Exact pins, each ≥ 7 days old at pin time.
+slither-analyzer==0.11.6
+crytic-compile==0.4.2
+solc-select==1.2.0
