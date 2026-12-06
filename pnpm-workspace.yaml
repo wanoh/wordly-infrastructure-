@@ -31,9 +31,9 @@ catalog:
 # docs/DEPENDENCY_EXCEPTIONS.md; remove once the parent package ships the fix.
 overrides:
   'ws@>=8.0.0 <8.23.0': 8.23.0
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
 
 # Audit findings accepted temporarily (see docs/DEPENDENCY_EXCEPTIONS.md for scope and expiry).
 auditConfig:
   ignoreGhsas:
-    - GHSA-ghv9-86vm-4v8m
     - GHSA-mrhx-c7xc-m3w5
