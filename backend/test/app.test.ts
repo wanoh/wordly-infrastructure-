@@ -15,17 +15,19 @@ const issuesOf = (res: { body: unknown }) =>
     .issues;
 const ok = () => Promise.resolve();
 const config = {
-  NODE_ENV: 'test' as const,
+  DEPLOY_ENV: 'local' as const,
+  APP_VERSION: 'abc1234',
   ALLOWED_ORIGINS: ['http://localhost:3000'],
 };
-const app = (readiness = { database: ok, redis: ok }, nodeEnv: 'test' | 'production' = 'test') =>
-  createApp({ config: { ...config, NODE_ENV: nodeEnv }, logger, readiness });
+type DeployEnv = 'local' | 'staging' | 'production';
+const app = (readiness = { database: ok, redis: ok }, deployEnv: DeployEnv = 'local') =>
+  createApp({ config: { ...config, DEPLOY_ENV: deployEnv }, logger, readiness });
 
 describe('health', () => {
   it('live → 200, not cacheable', async () => {
     const res = await request(app()).get('/health/live');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toEqual({ status: 'ok', version: 'abc1234' });
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
@@ -186,6 +188,11 @@ describe('openapi', () => {
       .parse(res.body);
     expect(doc.openapi).toBe('3.1.0');
     expect(Object.keys(doc.paths)).toEqual(['/health/live', '/health/ready']);
+  });
+
+  it('served on staging', async () => {
+    const res = await request(app(undefined, 'staging')).get('/v1/openapi.json');
+    expect(res.status).toBe(200);
   });
 
   it('not served in production', async () => {

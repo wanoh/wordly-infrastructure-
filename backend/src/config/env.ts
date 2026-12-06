@@ -36,6 +36,13 @@ const timeZone = z.string().refine(
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /**
+     * Where this instance runs. Staging runs NODE_ENV=production but keeps contract
+     * checks on (response validation, /v1/openapi.json); only `production` drops them.
+     */
+    DEPLOY_ENV: z.enum(['local', 'staging', 'production']).default('local'),
+    /** Deployed commit; defaults to Render's RENDER_GIT_COMMIT (see loadConfig). */
+    APP_VERSION: z.string().min(1).default('dev'),
     PROCESS_TYPE: z.enum(['api', 'worker', 'indexer']).default('api'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     PUBLIC_API_ORIGIN: origin,
@@ -53,6 +60,13 @@ export const EnvSchema = z
       .default('info'),
   })
   .superRefine((env, ctx) => {
+    if (env.DEPLOY_ENV !== 'local' && env.NODE_ENV !== 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NODE_ENV'],
+        message: 'must be production when DEPLOY_ENV is staging or production',
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     const insecure = (value: string) => {
       const url = new URL(value);
@@ -95,7 +109,10 @@ export class ConfigError extends Error {
  * values are never echoed (they may be secrets).
  */
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): Config {
-  const result = EnvSchema.safeParse(env);
+  const result = EnvSchema.safeParse({
+    ...env,
+    APP_VERSION: env['APP_VERSION'] ?? env['RENDER_GIT_COMMIT'],
+  });
   if (result.success) return result.data;
   const lines = result.error.issues.map((issue) => {
     const path = issue.path.map(String).join('.') || '(root)';
