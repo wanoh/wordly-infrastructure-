@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 /** `GET /health/live` (Backend PRD §5.10). */
-export const HealthLiveResponse = z.object({ status: z.literal('ok') });
+export const HealthLiveResponse = z.object({
+  status: z.literal('ok'),
+  /** Deployed commit (or "dev"). Lets deploy jobs confirm the new release is live. */
+  version: z.string().min(1),
+});
 export type HealthLiveResponse = z.output<typeof HealthLiveResponse>;
 
 export const HealthCheckStatus = z.enum(['ok', 'fail']);

@@ -19,10 +19,15 @@
             "enum": [
               "ok"
             ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
-          "status"
+          "status",
+          "version"
         ]
       },
       "HealthReadyResponse": {
