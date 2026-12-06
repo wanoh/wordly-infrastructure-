@@ -17,6 +17,26 @@ describe('loadConfig', () => {
     expect(config.DAILY_TZ).toBe('UTC');
   });
 
+  it('APP_VERSION falls back to RENDER_GIT_COMMIT, then "dev"', () => {
+    expect(loadConfig(testEnv()).APP_VERSION).toBe('dev');
+    expect(loadConfig(testEnv({ RENDER_GIT_COMMIT: 'deadbeef' })).APP_VERSION).toBe('deadbeef');
+    expect(
+      loadConfig(testEnv({ RENDER_GIT_COMMIT: 'deadbeef', APP_VERSION: 'v1' })).APP_VERSION,
+    ).toBe('v1');
+  });
+
+  it('DEPLOY_ENV staging/production requires NODE_ENV=production', () => {
+    expect(() => loadConfig(testEnv({ DEPLOY_ENV: 'staging' }))).toThrow(
+      /NODE_ENV: must be production/,
+    );
+    expect(loadConfig(testEnv()).DEPLOY_ENV).toBe('local');
+  });
+
+  it('accepts a Neon-style connection string with TLS parameters', () => {
+    const url = 'postgresql://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/db?sslmode=require';
+    expect(loadConfig(testEnv({ DATABASE_URL: url })).DATABASE_URL).toBe(url);
+  });
+
   it('reports every missing variable by name', () => {
     const run = () => loadConfig({});
     expect(run).toThrow(ConfigError);
@@ -63,6 +83,9 @@ describe('loadConfig', () => {
 
     it('accepts https origins and distinct secrets', () => {
       expect(loadConfig(testEnv({ ...prod, ...secrets })).NODE_ENV).toBe('production');
+      expect(loadConfig(testEnv({ ...prod, ...secrets, DEPLOY_ENV: 'staging' })).DEPLOY_ENV).toBe(
+        'staging',
+      );
     });
 
     it('requires https, non-localhost origins', () => {

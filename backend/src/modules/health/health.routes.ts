@@ -25,7 +25,10 @@ async function probe(check: ReadinessCheck): Promise<HealthCheckStatus> {
 }
 
 /** Backend PRD §5.10. Mounted at the root (not `/v1`) for load balancer probes. */
-export function healthRouter(checks: Readonly<Record<string, ReadinessCheck>>): Router {
+export function healthRouter(
+  checks: Readonly<Record<string, ReadinessCheck>>,
+  version: string,
+): Router {
   const router = Router();
 
   router.use((_req, res, next) => {
@@ -34,7 +37,7 @@ export function healthRouter(checks: Readonly<Record<string, ReadinessCheck>>): 
   });
 
   router.get('/health/live', (_req, res) => {
-    sendJson(res, HealthLiveResponse, { status: 'ok' });
+    sendJson(res, HealthLiveResponse, { status: 'ok', version });
   });
 
   router.get('/health/ready', async (req, res) => {

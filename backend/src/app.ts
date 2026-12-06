@@ -11,7 +11,7 @@ import { requestContext } from './http/request-context.ts';
 import { healthRouter, type ReadinessCheck } from './modules/health/health.routes.ts';
 
 export interface AppDependencies {
-  config: Pick<Config, 'NODE_ENV' | 'ALLOWED_ORIGINS'>;
+  config: Pick<Config, 'DEPLOY_ENV' | 'ALLOWED_ORIGINS' | 'APP_VERSION'>;
   logger: Logger;
   /** Fatal readiness probes, e.g. `{ database, redis }`. */
   readiness: Readonly<Record<string, ReadinessCheck>>;
@@ -19,7 +19,8 @@ export interface AppDependencies {
 
 export function createApp({ config, logger, readiness }: AppDependencies): Express {
   const app = express();
-  const production = config.NODE_ENV === 'production';
+  // Contract checks stay on everywhere except production (staging included).
+  const production = config.DEPLOY_ENV === 'production';
   app.set('validateResponses', !production);
   app.set('query parser', 'simple');
 
@@ -40,7 +41,7 @@ export function createApp({ config, logger, readiness }: AppDependencies): Expre
   app.use(cookieParser());
   app.use(express.json({ limit: '32kb' }));
 
-  app.use(healthRouter(readiness));
+  app.use(healthRouter(readiness, config.APP_VERSION));
 
   const v1 = express.Router();
   if (!production) {
