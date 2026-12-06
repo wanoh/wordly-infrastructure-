@@ -117,3 +117,88 @@ jobs:
           docker run --rm -v "$PWD":/repo -w /repo \
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             git --redact --no-banner -v .
+
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Same Dockerfile Render builds (render.yaml). Built only, never pushed: Render
+      # builds its own copy from the commit, so no registry or credentials are needed.
+      - name: Build backend image
+        run: docker build -f backend/Dockerfile -t wordplay-backend:ci .
+      - name: Image runs as non-root and boots to the config check
+        run: |
+          test "$(docker run --rm --entrypoint id wordplay-backend:ci -un)" = node
+          # With no environment the process must refuse to start (fail-fast config).
+          if docker run --rm wordplay-backend:ci >/dev/null 2>&1; then
+            echo "::error::backend started without configuration"; exit 1
+          fi
+
+  # Staging (D-14, $0 phase): Neon Postgres + Render free web service + Render Key Value.
+  # Order matters: migrations first (direct Neon URL), then the Render deploy hook, then
+  # wait until the new commit is live and ready. Skips with a warning until configured.
+  deploy-staging:
+    name: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, integration, slither, audit, secrets, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_API_URL }}
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+    steps:
+      - name: Check staging configuration
+        id: cfg
+        run: |
+          missing=""
+          [ -n "$STAGING_DATABASE_URL" ] || missing="$missing STAGING_DATABASE_URL(secret)"
+          [ -n "$RENDER_DEPLOY_HOOK_URL" ] || missing="$missing RENDER_DEPLOY_HOOK_URL(secret)"
+          [ -n "$STAGING_API_URL" ] || missing="$missing STAGING_API_URL(variable)"
+          if [ -n "$missing" ]; then
+            echo "::warning::Staging deploy skipped; set in the 'staging' environment:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: steps.cfg.outputs.ready == 'true'
+      - name: Run database migrations (Neon direct URL)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: pnpm --filter backend db:migrate
+      - name: Trigger Render deploy
+        if: steps.cfg.outputs.ready == 'true'
+        # The hook URL is a credential: never echo it.
+        run: curl -fsS -o /dev/null -X POST "$RENDER_DEPLOY_HOOK_URL"
+      - name: Wait for this commit to be live and ready
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          base="${STAGING_API_URL%/}"
+          deadline=$(( $(date +%s) + 20 * 60 ))
+          while :; do
+            version=$(curl -fsS --max-time 30 "$base/health/live" 2>/dev/null | jq -r '.version // empty' || true)
+            if [ "$version" = "$GITHUB_SHA" ]; then
+              echo "live: $version"; break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for $GITHUB_SHA (last seen: ${version:-none})"; exit 1
+            fi
+            sleep 20
+          done
+          curl -fsS --max-time 30 "$base/health/ready" | jq .
