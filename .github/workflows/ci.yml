@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Format, typecheck, lint, unit tests
+        run: pnpm check
+      - name: Build all workspaces
+        run: pnpm build
+      - name: shared/contracts artifact drift
+        run: |
+          pnpm --filter smartContracts export
+          git diff --exit-code -- shared/contracts \
+            || { echo "::error::shared/contracts is stale. Run: pnpm --filter smartContracts export"; exit 1; }
+      - name: Database migration drift
+        run: |
+          pnpm --filter backend db:generate
+          if [ -n "$(git status --porcelain -- backend/src/db/migrations)" ]; then
+            git status --porcelain -- backend/src/db/migrations
+            echo "::error::Drizzle schema changed without a migration. Run: pnpm --filter backend db:generate"
+            exit 1
+          fi
+
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Testcontainers starts postgres:16-alpine and redis:7-alpine on the runner's Docker.
+      - name: Integration tests
+        run: pnpm test:integration
+
+  slither:
+    name: slither
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: smartContracts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install Slither (exact pins)
+        run: pip install --disable-pip-version-check -r requirements-ci.txt
+      - name: Slither (fail on medium+)
+        run: |
+          if ! find contracts -name '*.sol' | grep -q .; then
+            echo "No production contracts yet (WalletProof lands in M3-0); nothing to analyse."
+            exit 0
+          fi
+          SOLC=$(sed -n "s/.*SOLC_VERSION = '\(.*\)'.*/\1/p" compiler.ts)
+          EVM=$(sed -n "s/.*EVM_VERSION = '\(.*\)'.*/\1/p" compiler.ts)
+          solc-select install "$SOLC" && solc-select use "$SOLC"
+          # Compile sources directly with solc (independent of Hardhat's artifact format).
+          # When OpenZeppelin is added (M7-1), install node_modules in this job and add
+          #   --solc-remaps '@openzeppelin/=node_modules/@openzeppelin/'
+          slither contracts/ --config-file slither.config.json \
+            --compile-force-framework solc --solc-args "--evm-version $EVM"
+
+  audit:
+    name: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          install: 'false'
+      # Accepted exceptions: pnpm-workspace.yaml auditConfig + docs/DEPENDENCY_EXCEPTIONS.md
+      - name: Dependency audit (high and critical)
+        run: pnpm audit --audit-level high
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD":/repo -w /repo \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact --no-banner -v .
