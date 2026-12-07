@@ -771,7 +771,7 @@
           "played"
         ]
       },
-      "EntitlementsView": {
+      "MyEntitlementsView": {
         "type": "object",
         "properties": {
           "plan": {
@@ -854,11 +854,71 @@
               "rooms.customization"
             ],
             "additionalProperties": false
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "practice.daily_limit": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "limit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "resetsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "used",
+                  "limit",
+                  "resetsAt"
+                ]
+              },
+              "rooms.create_daily_limit": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "limit": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "resetsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "used",
+                  "limit",
+                  "resetsAt"
+                ]
+              }
+            },
+            "required": [
+              "practice.daily_limit",
+              "rooms.create_daily_limit"
+            ]
           }
         },
         "required": [
           "plan",
-          "features"
+          "features",
+          "usage"
         ]
       },
       "GameSessionView": {
@@ -2227,7 +2287,7 @@
         "tags": [
           "subscriptions"
         ],
-        "summary": "My effective plan features (Explorer merged with a live pass)",
+        "summary": "My effective plan features (Explorer merged with a live pass) and today's usage",
         "security": [
           {
             "session": []
@@ -2239,7 +2299,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EntitlementsView"
+                  "$ref": "#/components/schemas/MyEntitlementsView"
                 }
               }
             }

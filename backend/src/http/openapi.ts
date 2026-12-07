@@ -1,7 +1,7 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
-  EntitlementsView,
+  MyEntitlementsView,
   ActiveGameSessionsResponse,
   CreateGameSessionRequest,
   GameSessionView,
@@ -374,12 +374,12 @@ export function buildOpenApiDocument(): OpenApiDocument {
     method: 'get',
     path: '/v1/me/entitlements',
     tags: ['subscriptions'],
-    summary: 'My effective plan features (Explorer merged with a live pass)',
+    summary: "My effective plan features (Explorer merged with a live pass) and today's usage",
     ...authed,
     responses: {
       200: {
         description: 'Entitlements',
-        content: json(EntitlementsView.meta({ id: 'EntitlementsView' })),
+        content: json(MyEntitlementsView.meta({ id: 'MyEntitlementsView' })),
       },
       401: unauthenticated,
       503: errorResponse('MAINTENANCE (plans not configured)'),

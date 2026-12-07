@@ -12,6 +12,9 @@ export const ANALYTICS_EVENT_NAMES = [
   'client_error',
   'auth_result',
   'proof_result',
+  'game_started',
+  'game_finished',
+  'result_shared',
 ] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];
 
@@ -73,6 +76,26 @@ export const AnalyticsEvent = z.discriminatedUnion('name', [
         'timeout',
         'unavailable',
       ]),
+    }),
+  }),
+  // Gameplay funnel (General PRD §13). Never the guesses, the answer or the session id.
+  z.strictObject({
+    name: z.literal('game_started'),
+    props: z.strictObject({ mode: z.enum(['daily', 'practice']), resumed: z.boolean() }),
+  }),
+  z.strictObject({
+    name: z.literal('game_finished'),
+    props: z.strictObject({
+      mode: z.enum(['daily', 'practice']),
+      result: z.enum(['won', 'lost', 'expired']),
+      attempts: z.int().min(0).max(10),
+    }),
+  }),
+  z.strictObject({
+    name: z.literal('result_shared'),
+    props: z.strictObject({
+      mode: z.enum(['daily', 'practice']),
+      method: z.enum(['share_sheet', 'clipboard']),
     }),
   }),
 ]);

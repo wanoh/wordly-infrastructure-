@@ -1,5 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { AuthSessionResponse, EntitlementsView, StatsView, type Features } from '@wordplay/schemas';
+import {
+  AuthSessionResponse,
+  MyEntitlementsView,
+  StatsView,
+  type EntitlementsView,
+  type Features,
+} from '@wordplay/schemas';
 import { and, eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { pino } from 'pino';
@@ -108,11 +114,19 @@ async function subscribe(
   });
 }
 
-const entitlementsOf = async (p: Player) => {
+const myEntitlements = async (p: Player) => {
   const res = await request(app).get('/v1/me/entitlements').set('Cookie', p.cookie);
   expect(res.status).toBe(200);
   expect(res.headers['cache-control']).toBe('private, no-store');
-  return EntitlementsView.parse(res.body);
+  return MyEntitlementsView.parse(res.body);
+};
+const entitlementsOf = async (p: Player): Promise<EntitlementsView> => {
+  const view = await myEntitlements(p);
+  return {
+    plan: view.plan,
+    features: view.features,
+    ...(view.activeUntil !== undefined && { activeUntil: view.activeUntil }),
+  };
 };
 
 describe('seed:plans', () => {
@@ -273,6 +287,24 @@ describe('cache (60 s, Redis)', () => {
     });
     expect((await offline.get(p.id)).plan).toBe('explorer');
     expect(errors).toHaveLength(2);
+  });
+});
+
+describe("today's usage", () => {
+  it('starts at zero, counts each unit used, and is never served from the cache', async () => {
+    const p = await newPlayer();
+    const before = await myEntitlements(p);
+    expect(before.usage['practice.daily_limit']).toMatchObject({
+      used: 0,
+      limit: explorerFeatures()['practice.daily_limit'],
+    });
+    expect(Date.parse(before.usage['practice.daily_limit'].resetsAt)).toBeGreaterThan(Date.now());
+    await service.consumeLimit(db, p.id, 'practice.daily_limit');
+    await service.consumeLimit(db, p.id, 'rooms.create_daily_limit');
+    await service.consumeLimit(db, p.id, 'rooms.create_daily_limit');
+    const after = await myEntitlements(p);
+    expect(after.usage['practice.daily_limit'].used).toBe(1);
+    expect(after.usage['rooms.create_daily_limit'].used).toBe(2);
   });
 });
 

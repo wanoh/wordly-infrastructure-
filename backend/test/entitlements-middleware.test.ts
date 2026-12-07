@@ -27,6 +27,9 @@ const fake: Entitlements = {
     consumed.push(`${playerId}:${key}`);
     return Promise.resolve({ used: 1, limit: 3 });
   },
+  usage: () => {
+    throw new Error('not used by the middleware');
+  },
 };
 
 const req = { auth: { playerId: 'p1' } } as unknown as Request;
