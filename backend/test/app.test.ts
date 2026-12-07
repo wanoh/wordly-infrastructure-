@@ -215,6 +215,8 @@ describe('openapi', () => {
       '/v1/me/consents',
       '/v1/me/consents/{kind}',
       '/v1/reports',
+      '/v1/games',
+      '/v1/challenges/today',
     ]);
   });
 

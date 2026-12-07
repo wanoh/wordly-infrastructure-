@@ -6,6 +6,8 @@ import type { Config } from './config/env.ts';
 import { RedisRateLimiter, type RateLimiter } from './http/rate-limit.ts';
 import type { Database } from './infra/db.ts';
 import type { ReadinessCheck } from './modules/health/health.routes.ts';
+import { GamesService } from './modules/games/games.service.ts';
+import { gamesRouter } from './modules/games/games.routes.ts';
 import { MiniPayAuthService, type ProofVerifier } from './modules/identity/minipay-auth.service.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
 import { SessionService } from './modules/identity/session.service.ts';
@@ -69,6 +71,7 @@ export function createApiApp(deps: ApiDependencies): Express {
     ...clock,
   });
   const reports = new ReportService({ db });
+  const gamesService = new GamesService({ db, dailyTimeZone: config.DAILY_TZ, ...clock });
 
   return createApp({
     config,
@@ -86,6 +89,7 @@ export function createApiApp(deps: ApiDependencies): Express {
           perAddress: config.AUTH_RATE_LIMIT_PER_ADDRESS,
         },
       }),
+      gamesRouter(gamesService),
       profilesRouter({
         sessions,
         profiles,

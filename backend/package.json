@@ -14,7 +14,11 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/db/migrate-cli.ts",
-    "openapi:generate": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/http/openapi-cli.ts"
+    "openapi:generate": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/http/openapi-cli.ts",
+    "words:import": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/words-import.ts",
+    "schedule:generate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/schedule-generate.ts",
+    "seed:all": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/seed.ts",
+    "seed:dev": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/seed-dev.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",

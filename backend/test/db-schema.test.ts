@@ -14,8 +14,10 @@ describe('db schema', () => {
       'audit_logs',
       'auth_identities',
       'consents',
+      'daily_challenges',
       'devices',
       'feature_flags',
+      'games',
       'idempotency_records',
       'moderation_reports',
       'player_profiles',
@@ -23,6 +25,8 @@ describe('db schema', () => {
       'sessions',
       'wallet_challenges',
       'wallets',
+      'word_lists',
+      'words',
     ]);
   });
 

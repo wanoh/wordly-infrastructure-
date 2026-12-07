@@ -1,0 +1,38 @@
+name: staging-data
+
+# Reference data for staging (D-14, $0 phase): games seed, the DEV SAMPLE word lists and a
+# rolling 90-day daily schedule. Every step is idempotent; existing puzzles never change.
+# Production lists need a recorded licence (D-08) and are imported deliberately, not here.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC: keeps the schedule ≥ 60 days ahead
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-data
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: staging
+    env:
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      DEPLOY_ENV: staging
+      DAILY_TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Migrations (no-op when current)
+        run: pnpm --filter backend db:migrate
+      - name: Reference data
+        run: pnpm --filter backend seed:all
+      - name: Dev sample lists + 90-day schedule
+        run: pnpm --filter backend seed:dev

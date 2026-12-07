@@ -1,6 +1,9 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
+  GamesResponse,
+  TodayChallengeQuery,
+  TodayChallengeResponse,
   ConsentsView,
   CreateReportRequest,
   CreateReportResponse,
@@ -304,6 +307,38 @@ export function buildOpenApiDocument(): OpenApiDocument {
       401: unauthenticated,
       404: errorResponse('NOT_FOUND'),
       429: rateLimited,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/games',
+    tags: ['games'],
+    summary: 'Game catalogue',
+    responses: {
+      200: {
+        description: 'Active games',
+        content: json(GamesResponse.meta({ id: 'GamesResponse' })),
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/challenges/today',
+    tags: ['games'],
+    summary: "Today's daily challenge (never the answer)",
+    description:
+      'Session optional: `played` is false when signed out. Cache-Control: private, no-store.',
+    request: { query: TodayChallengeQuery },
+    responses: {
+      200: {
+        description: "Today's challenge",
+        content: json(TodayChallengeResponse.meta({ id: 'TodayChallengeResponse' })),
+      },
+      400: errorResponse('VALIDATION_FAILED'),
+      404: errorResponse('NOT_FOUND (game or language)'),
+      503: errorResponse('MAINTENANCE (no puzzle scheduled)'),
     },
   });
 
