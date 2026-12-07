@@ -30,6 +30,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # CLIs run from source but import built workspace packages (@wordplay/*/dist).
+      - name: Build backend dependencies
+        run: pnpm turbo run build --filter=backend^...
       - name: Migrations (no-op when current)
         run: pnpm --filter backend db:migrate
       - name: Reference data
