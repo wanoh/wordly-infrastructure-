@@ -3,6 +3,7 @@ import {
   CreateReportRequest,
   CreateReportResponse,
   GrantConsentRequest,
+  ProfileOptions,
   ProfileView,
   PublicProfileView,
   RecordableConsentKind,
@@ -34,6 +35,12 @@ export function profilesRouter(options: ProfilesRouterOptions): Router {
   const { sessions, profiles, consents, reports, limiter } = options;
   const router = Router();
   const auth = requireAuth(sessions);
+
+  // Public and the same for everyone: config, not player data.
+  router.get('/profile/options', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    sendJson(res, ProfileOptions, profiles.options());
+  });
 
   router.get('/profile', auth, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');

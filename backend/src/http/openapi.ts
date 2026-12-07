@@ -17,6 +17,7 @@ import {
   CreateReportRequest,
   CreateReportResponse,
   GrantConsentRequest,
+  ProfileOptions,
   ProfileView,
   PublicProfileView,
   RecordableConsentKind,
@@ -200,6 +201,19 @@ export function buildOpenApiDocument(): OpenApiDocument {
   const writeParams = { parameters: [csrfHeader] };
   const unauthenticated = errorResponse('UNAUTHENTICATED');
   const csrfOrOrigin = errorResponse('FORBIDDEN (CSRF or Origin)');
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/profile/options',
+    tags: ['profile'],
+    summary: 'Choices the profile form offers (languages)',
+    responses: {
+      200: {
+        description: 'Profile options',
+        content: json(ProfileOptions.meta({ id: 'ProfileOptions' })),
+      },
+    },
+  });
 
   registry.registerPath({
     method: 'get',

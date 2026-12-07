@@ -1,7 +1,7 @@
+import { nicknameFormatIssue, normalizeNickname } from '@wordplay/schemas';
 import { NICKNAME_BLOCKLIST } from './blocklist.ts';
 
-export const NICKNAME_MIN = 3;
-export const NICKNAME_MAX = 20;
+export { NICKNAME_MAX, NICKNAME_MIN, normalizeNickname } from '@wordplay/schemas';
 
 export type NicknameRejection =
   'too_short' | 'too_long' | 'invalid_characters' | 'mixed_scripts' | 'blocked';
@@ -9,9 +9,6 @@ export type NicknameRejection =
 export type NicknameCheck =
   { ok: true; nickname: string; skeleton: string } | { ok: false; reason: NicknameRejection };
 
-/** PRD §5.2 charset: letters, numbers, `_`, space, `.`, `-`. Marks (\p{M}) are excluded. */
-const ALLOWED = /^[\p{L}\p{N}_ .-]+$/u;
-const HAS_ALNUM = /[\p{L}\p{N}]/u;
 const SEPARATORS = /[ _.-]/gu;
 
 /**
@@ -160,23 +157,11 @@ function isBlocked(nickname: string): boolean {
   return false;
 }
 
-/** Display form: NFKC, trimmed, inner whitespace runs collapsed to one space. */
-export function normalizeNickname(input: string): string {
-  return input.normalize('NFKC').trim().replace(/ {2,}/gu, ' ');
-}
-
 /** Backend PRD §5.2 nickname rules. Order matters: the first failing rule is reported. */
 export function checkNickname(input: string): NicknameCheck {
   const nickname = normalizeNickname(input);
-  const length = Array.from(nickname).length;
-  if (length === 0) return { ok: false, reason: 'too_short' };
-  if (!ALLOWED.test(nickname) || (length > 0 && !HAS_ALNUM.test(nickname))) {
-    return length < NICKNAME_MIN && ALLOWED.test(nickname)
-      ? { ok: false, reason: 'too_short' }
-      : { ok: false, reason: 'invalid_characters' };
-  }
-  if (length < NICKNAME_MIN) return { ok: false, reason: 'too_short' };
-  if (length > NICKNAME_MAX) return { ok: false, reason: 'too_long' };
+  const format = nicknameFormatIssue(nickname);
+  if (format !== null) return { ok: false, reason: format };
   if (!isSingleScript(nickname)) return { ok: false, reason: 'mixed_scripts' };
   if (isBlocked(nickname)) return { ok: false, reason: 'blocked' };
   return { ok: true, nickname, skeleton: nicknameSkeleton(nickname) };

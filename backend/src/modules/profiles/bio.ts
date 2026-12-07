@@ -1,4 +1,6 @@
-export const BIO_MAX = 160;
+import { BIO_MAX } from '@wordplay/schemas';
+
+export { BIO_MAX };
 
 export type BioRejection = 'too_long' | 'contains_url' | 'contains_email' | 'contains_phone';
 export type BioCheck = { ok: true; bio: string | null } | { ok: false; reason: BioRejection };
