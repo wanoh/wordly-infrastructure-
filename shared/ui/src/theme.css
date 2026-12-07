@@ -1,3 +1,6 @@
+/* Let the consuming app's Tailwind see the classes used by these components. */
+@source './';
+
 /*
  * Wordplay design tokens as a Tailwind CSS v4 preset (Shared PRD §1 `@wordplay/ui`).
  * Apps import it after Tailwind:  @import 'tailwindcss';  @import '@wordplay/ui/theme.css';
@@ -19,7 +22,7 @@
   --color-danger: #b91c1c;
   --color-on-danger: #ffffff;
 
-  /* Game feedback (tiles also carry icons/patterns for colour-blind players, M3-2) */
+  /* Game feedback. Tiles and keys always carry a mark too (feedback is never colour-only). */
   --color-tile-correct: #15803d;
   --color-tile-present: #b45309;
   --color-tile-absent: #52525b;
@@ -32,4 +35,68 @@
   --radius-card: 1rem;
   --radius-control: 0.75rem;
   --spacing-touch: 2.75rem;
+
+  /* Motion: components use these with `motion-safe:` so reduced-motion players get none. */
+  --animate-tile-flip: tile-flip 500ms ease-in-out both;
+  --animate-tile-pop: tile-pop 120ms ease-out;
+  --animate-row-shake: row-shake 400ms ease-in-out;
+  --animate-sheet-in: sheet-in 200ms ease-out;
+  --animate-toast-in: toast-in 150ms ease-out;
+
+  @keyframes tile-flip {
+    0% {
+      transform: rotateX(0);
+    }
+    50% {
+      transform: rotateX(90deg);
+    }
+    100% {
+      transform: rotateX(0);
+    }
+  }
+  @keyframes tile-pop {
+    50% {
+      transform: scale(1.08);
+    }
+  }
+  @keyframes row-shake {
+    10%,
+    90% {
+      transform: translateX(-2px);
+    }
+    20%,
+    80% {
+      transform: translateX(4px);
+    }
+    30%,
+    50%,
+    70% {
+      transform: translateX(-6px);
+    }
+    40%,
+    60% {
+      transform: translateX(6px);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes toast-in {
+    from {
+      transform: translateY(-0.5rem);
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * Colour-blind palette (General PRD §7 "high-contrast/colour-blind palette"): set
+ * data-palette="contrast" on <html> (settings toggle). Orange/blue stays distinguishable for
+ * the common colour-vision deficiencies; white text keeps ≥ 4.5:1.
+ */
+[data-palette='contrast'] {
+  --color-tile-correct: #c2410c;
+  --color-tile-present: #1d4ed8;
 }

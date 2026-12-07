@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@wordplay/ui';
 import { useEffect } from 'react';
 import messages from '../../messages/en.json';
 import { track } from '../analytics/track';
@@ -27,13 +28,7 @@ export default function RouteError({
     <main role="alert" className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-16">
       <h1 className="text-2xl font-bold">{t.title}</h1>
       <p className="text-ink-muted">{t.body}</p>
-      <button
-        type="button"
-        onClick={reset}
-        className="inline-flex min-h-touch items-center justify-center rounded-control bg-brand px-6 font-semibold text-on-brand"
-      >
-        {t.retry}
-      </button>
+      <Button onClick={reset}>{t.retry}</Button>
     </main>
   );
 }

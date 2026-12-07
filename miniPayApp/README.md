@@ -29,6 +29,12 @@ pnpm --filter miniPayApp start         # serves out/ with _headers and _redirect
 
 To see what is in a bundle, run `pnpm --filter miniPayApp exec next analyze`.
 
+## Component showcases (not in production)
+
+`/dev/ui` shows every `@wordplay/ui` component, including a colour-blind palette switch. `/dev/game` shows the board and keyboard at full screen. Both use sample data only.
+
+They are `page.dev.tsx` files. `next.config.ts` treats that extension as a page only when `NEXT_PUBLIC_DEPLOY_ENV` is not `production`, so production builds don't contain them at all.
+
 ## Test inside MiniPay
 
 The app can't run in an Android emulator. You need a physical device:

@@ -3,14 +3,43 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Design tokens and Tailwind CSS preset (components arrive in M3-2)",
+  "description": "Design tokens, Tailwind CSS preset and React components (Board, Tile, Keyboard, Countdown, Sheet, Toast, Button, PlanCard, Price)",
   "sideEffects": [
     "*.css"
   ],
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./theme.css": "./src/theme.css"
   },
   "files": [
-    "src"
-  ]
+    "dist",
+    "src/theme.css"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@wordplay/schemas": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "catalog:",
+    "@wordplay/config": "workspace:*",
+    "eslint": "catalog:",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsup": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
 }
