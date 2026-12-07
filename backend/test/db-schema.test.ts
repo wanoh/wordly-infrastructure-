@@ -5,7 +5,7 @@ import * as schema from '../src/db/schema/index.ts';
 import { sqlList } from '../src/db/schema/columns.ts';
 
 describe('db schema', () => {
-  it('defines the M1-6 tables', () => {
+  it('defines the identity and ops tables', () => {
     const tables = Object.values(schema)
       .filter((value) => is(value, PgTable))
       .map((table) => getTableName(table))
@@ -20,6 +20,7 @@ describe('db schema', () => {
       'player_profiles',
       'players',
       'sessions',
+      'wallet_challenges',
       'wallets',
     ]);
   });

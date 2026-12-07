@@ -15,6 +15,13 @@
       "when": 1796255137193,
       "tag": "0001_identity_and_ops",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796602627553,
+      "tag": "0002_wallet_challenges",
+      "breakpoints": true
     }
   ]
 }
