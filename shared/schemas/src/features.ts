@@ -16,3 +16,53 @@ export type FeatureKey = z.output<typeof FeatureKey>;
 
 export const PlanId = z.enum(['explorer', 'plus', 'champion']);
 export type PlanId = z.output<typeof PlanId>;
+
+/** Daily allowance: a count per puzzle date, or `null` for unlimited. */
+export const DailyLimit = z.int().min(0).nullable();
+export type DailyLimit = z.output<typeof DailyLimit>;
+
+export const StatsLevel = z.enum(['basic', 'advanced', 'expanded']);
+export type StatsLevel = z.output<typeof StatsLevel>;
+
+/** General PRD §12: Core → Expanded → All eligible. */
+export const FormatsTier = z.enum(['core', 'expanded', 'all']);
+export type FormatsTier = z.output<typeof FormatsTier>;
+
+export const COSMETIC_COLLECTIONS = ['standard', 'plus', 'premium'] as const;
+export const CosmeticCollection = z.enum(COSMETIC_COLLECTIONS);
+export type CosmeticCollection = z.output<typeof CosmeticCollection>;
+
+export const CustomizationTier = z.enum(['basic', 'expanded', 'advanced']);
+export type CustomizationTier = z.output<typeof CustomizationTier>;
+
+/**
+ * Value schema per feature key (stored as `plan_features.value` jsonb). Every plan's
+ * effective features satisfy `Features`: Explorer defines all keys, paid plans override.
+ */
+export const FEATURE_VALUE_SCHEMAS = {
+  'practice.daily_limit': DailyLimit,
+  'rooms.create_daily_limit': DailyLimit,
+  'stats.level': StatsLevel,
+  'formats.allowed': FormatsTier,
+  'history.days': z.int().min(1),
+  'cosmetics.collections': z.array(CosmeticCollection).min(1),
+  'rooms.customization': CustomizationTier,
+} as const satisfies Record<FeatureKey, z.ZodType>;
+
+export const Features = z.strictObject(FEATURE_VALUE_SCHEMAS);
+export type Features = z.output<typeof Features>;
+export type FeatureValue<K extends FeatureKey> = Features[K];
+
+/** Feature keys whose value is a daily allowance (usable with `consumeLimit`). */
+export const LIMIT_FEATURE_KEYS = ['practice.daily_limit', 'rooms.create_daily_limit'] as const;
+export const LimitFeatureKey = z.enum(LIMIT_FEATURE_KEYS);
+export type LimitFeatureKey = z.output<typeof LimitFeatureKey>;
+
+/** A player's effective entitlements (`GET /v1/me/entitlements`; later part of `GET /v1/me`). */
+export const EntitlementsView = z.object({
+  plan: PlanId,
+  /** Present while a paid pass (active or in grace) applies. */
+  activeUntil: z.iso.datetime({ offset: true }).optional(),
+  features: Features,
+});
+export type EntitlementsView = z.output<typeof EntitlementsView>;

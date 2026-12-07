@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PlanId } from './features.js';
+import { PlanId, StatsLevel } from './features.js';
 import { FeedbackWire, IsoDateTime, Uuid } from './primitives.js';
 
 export const GAME_MODES = ['daily', 'practice', 'match'] as const;
@@ -102,9 +102,6 @@ export const GuessRequest = z.strictObject({
 });
 export type GuessRequest = z.output<typeof GuessRequest>;
 
-export const StatsLevel = z.enum(['basic', 'advanced']);
-export type StatsLevel = z.output<typeof StatsLevel>;
-
 /** Daily-mode statistics. Streaks count consecutive puzzle dates won (D-07 timezone). */
 export const StatsView = z.object({
   gameId: GameId,
@@ -114,7 +111,7 @@ export const StatsView = z.object({
   currentStreak: z.int().min(0),
   maxStreak: z.int().min(0),
   lastDailyDate: z.iso.date().optional(),
-  /** `advanced` only: wins by attempts used, index 0 = solved in 1. */
+  /** `advanced`/`expanded` only: wins by attempts used, index 0 = solved in 1. */
   guessDistribution: z.array(z.int().min(0)).optional(),
 });
 export type StatsView = z.output<typeof StatsView>;
