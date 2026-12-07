@@ -81,6 +81,6 @@ export function toStatsView(
     currentStreak: currentStreakOn(p, today),
     maxStreak: p.maxStreak,
     ...(p.lastDailyDate !== null && { lastDailyDate: p.lastDailyDate }),
-    ...(level === 'advanced' && { guessDistribution: p.guessDistribution }),
+    ...(level !== 'basic' && { guessDistribution: p.guessDistribution }),
   };
 }

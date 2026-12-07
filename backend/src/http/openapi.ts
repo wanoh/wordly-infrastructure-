@@ -1,6 +1,7 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
+  EntitlementsView,
   ActiveGameSessionsResponse,
   CreateGameSessionRequest,
   GameSessionView,
@@ -347,6 +348,22 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: errorResponse('VALIDATION_FAILED'),
       404: errorResponse('NOT_FOUND (game or language)'),
       503: errorResponse('MAINTENANCE (no puzzle scheduled)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/me/entitlements',
+    tags: ['subscriptions'],
+    summary: 'My effective plan features (Explorer merged with a live pass)',
+    ...authed,
+    responses: {
+      200: {
+        description: 'Entitlements',
+        content: json(EntitlementsView.meta({ id: 'EntitlementsView' })),
+      },
+      401: unauthenticated,
+      503: errorResponse('MAINTENANCE (plans not configured)'),
     },
   });
 

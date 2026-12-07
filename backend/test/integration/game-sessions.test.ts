@@ -24,6 +24,7 @@ import {
   words,
 } from '../../src/db/schema/index.ts';
 import { pgErrorOf, PG_UNIQUE_VIOLATION } from '../../src/db/pg-error.ts';
+import { seedPlans } from '../../src/db/seeds/plans.ts';
 import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
@@ -34,12 +35,12 @@ import { WordSets } from '../../src/modules/games/word-sets.ts';
 import { testEnv } from '../helpers/env.ts';
 
 const ORIGIN = 'http://localhost:3000';
-const PRACTICE_LIMIT = 3;
+/** Explorer `practice.daily_limit` from `seed:plans` (D-15). */
+const PRACTICE_LIMIT = 10;
 const config = loadConfig(
   testEnv({
     DATABASE_URL: inject('databaseUrl'),
     REDIS_URL: inject('redisUrl'),
-    PRACTICE_DAILY_LIMIT: String(PRACTICE_LIMIT),
   }),
 );
 const { pool, db } = createDatabase(config.DATABASE_URL);
@@ -83,6 +84,7 @@ const UNKNOWN_WORD = 'QQQQ';
 
 beforeAll(async () => {
   await redis.connect();
+  await seedPlans(db);
   await db.insert(games).values({
     id: GAME_ID,
     name: 'Session test',

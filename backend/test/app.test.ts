@@ -217,6 +217,7 @@ describe('openapi', () => {
       '/v1/reports',
       '/v1/games',
       '/v1/challenges/today',
+      '/v1/me/entitlements',
       '/v1/sessions',
       '/v1/sessions/active',
       '/v1/sessions/{id}',

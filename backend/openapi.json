@@ -754,6 +754,96 @@
           "played"
         ]
       },
+      "EntitlementsView": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "explorer",
+              "plus",
+              "champion"
+            ]
+          },
+          "activeUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "features": {
+            "type": "object",
+            "properties": {
+              "practice.daily_limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "rooms.create_daily_limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "stats.level": {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "advanced",
+                  "expanded"
+                ]
+              },
+              "formats.allowed": {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "expanded",
+                  "all"
+                ]
+              },
+              "history.days": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cosmetics.collections": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "plus",
+                    "premium"
+                  ]
+                },
+                "minItems": 1
+              },
+              "rooms.customization": {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "expanded",
+                  "advanced"
+                ]
+              }
+            },
+            "required": [
+              "practice.daily_limit",
+              "rooms.create_daily_limit",
+              "stats.level",
+              "formats.allowed",
+              "history.days",
+              "cosmetics.collections",
+              "rooms.customization"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "plan",
+          "features"
+        ]
+      },
       "GameSessionView": {
         "type": "object",
         "properties": {
@@ -1035,7 +1125,8 @@
                 "type": "string",
                 "enum": [
                   "basic",
-                  "advanced"
+                  "advanced",
+                  "expanded"
                 ]
               },
               "played": {
@@ -1113,7 +1204,8 @@
             "type": "string",
             "enum": [
               "basic",
-              "advanced"
+              "advanced",
+              "expanded"
             ]
           },
           "played": {
@@ -2082,6 +2174,51 @@
           },
           "503": {
             "description": "MAINTENANCE (no puzzle scheduled)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/entitlements": {
+      "get": {
+        "tags": [
+          "subscriptions"
+        ],
+        "summary": "My effective plan features (Explorer merged with a live pass)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entitlements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitlementsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MAINTENANCE (plans not configured)",
             "content": {
               "application/json": {
                 "schema": {

@@ -18,6 +18,8 @@ import { ConsentService } from './modules/profiles/consent.service.ts';
 import { ProfileService } from './modules/profiles/profile.service.ts';
 import { profilesRouter } from './modules/profiles/profiles.routes.ts';
 import { ReportService } from './modules/profiles/report.service.ts';
+import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
+import { entitlementsRouter } from './modules/subscriptions/entitlements.routes.ts';
 
 export interface ApiDependencies {
   config: Config;
@@ -76,12 +78,20 @@ export function createApiApp(deps: ApiDependencies): Express {
     ...clock,
   });
   const reports = new ReportService({ db });
+  const entitlements = new EntitlementsService({
+    db,
+    redis,
+    dailyTimeZone: config.DAILY_TZ,
+    onCacheError: (err: unknown) => {
+      logger.warn({ err }, 'entitlements cache unavailable; reading the database');
+    },
+    ...clock,
+  });
   const gameSessions = new GameSessionService({
     db,
     wordSets: deps.wordSets,
     dailyTimeZone: config.DAILY_TZ,
-    // Replaced by entitlements (`practice.daily_limit`) in M2-6.
-    practiceLimit: () => Promise.resolve(config.PRACTICE_DAILY_LIMIT),
+    entitlements,
     ...clock,
   });
   const gamesService = new GamesService({
@@ -108,6 +118,7 @@ export function createApiApp(deps: ApiDependencies): Express {
         },
       }),
       gamesRouter(gamesService),
+      entitlementsRouter({ sessions, entitlements }),
       sessionsRouter({
         db,
         sessions,
