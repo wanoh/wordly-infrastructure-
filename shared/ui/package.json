@@ -1,0 +1,16 @@
+{
+  "name": "@wordplay/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Design tokens and Tailwind CSS preset (components arrive in M3-2)",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./theme.css": "./src/theme.css"
+  },
+  "files": [
+    "src"
+  ]
+}
