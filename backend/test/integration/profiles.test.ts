@@ -167,7 +167,7 @@ describe('PATCH /v1/profile', () => {
 
   it('bio: cleaned, filtered, clearable', async () => {
     const p = await newPlayer();
-    const ok = await patch(p, { bio: '  Loves​ words‮  ' });
+    const ok = await patch(p, { bio: '  Loves\u200B words\u202E  ' });
     expect(ProfileView.parse(ok.body).bio).toBe('Loves words');
 
     const phone = await patch(p, { bio: 'call +254 700 000 000' });

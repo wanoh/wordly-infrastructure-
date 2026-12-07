@@ -3,6 +3,7 @@ import { ConfigError, loadConfig, type Config } from './config/env.ts';
 import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
 import { createRedis } from './infra/redis.ts';
+import { WORDS_PUBLISHED_CHANNEL, WordSets } from './modules/games/word-sets.ts';
 import type { Logger } from 'pino';
 
 async function startApi(config: Config, logger: Logger): Promise<void> {
@@ -15,6 +16,32 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     // Readiness reports it; the process still starts so liveness works.
     logger.error({ err }, 'redis connection failed at boot');
   });
+
+  // In-memory word sets (Backend PRD §7): loaded at boot, reloaded when a list is published.
+  const wordSets = new WordSets(db);
+  const loadWords = async (reason: string) => {
+    try {
+      const sets = await wordSets.load();
+      logger.info({ reason, sets }, 'word sets loaded');
+      if (sets.every((s) => s.answers === 0)) logger.warn('no published answer lists');
+    } catch (err) {
+      logger.error({ err, reason }, 'word sets failed to load');
+    }
+  };
+  await loadWords('boot');
+  const subscriber = redis.duplicate();
+  subscriber.on('error', (err: unknown) => {
+    logger.warn({ err }, 'redis subscriber error');
+  });
+  subscriber.on('message', (channel: string) => {
+    if (channel === WORDS_PUBLISHED_CHANNEL) void loadWords('published');
+  });
+  await subscriber
+    .connect()
+    .then(() => subscriber.subscribe(WORDS_PUBLISHED_CHANNEL))
+    .catch((err: unknown) => {
+      logger.error({ err }, 'word reload subscription failed');
+    });
 
   const app = createApiApp({
     config,
@@ -34,7 +61,9 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
-      void Promise.allSettled([pool.end(), redis.quit()]).then(() => process.exit(0));
+      void Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]).then(() =>
+        process.exit(0),
+      );
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

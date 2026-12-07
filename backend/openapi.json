@@ -649,6 +649,110 @@
           "field",
           "reason"
         ]
+      },
+      "GamesResponse": {
+        "type": "object",
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{2,32}$/u"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "wordLength": {
+                  "type": "integer",
+                  "minimum": 3,
+                  "maximum": 10
+                },
+                "maxAttempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10
+                },
+                "modes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "daily",
+                      "practice",
+                      "match"
+                    ]
+                  }
+                },
+                "minTier": {
+                  "type": "string",
+                  "enum": [
+                    "explorer",
+                    "plus",
+                    "champion"
+                  ]
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "wordLength",
+                "maxAttempts",
+                "modes",
+                "minTier",
+                "languages"
+              ]
+            }
+          }
+        },
+        "required": [
+          "games"
+        ]
+      },
+      "TodayChallengeResponse": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "puzzleDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "wordLength": {
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "type": "integer"
+          },
+          "nextResetAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "played": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "challengeId",
+          "puzzleDate",
+          "wordLength",
+          "maxAttempts",
+          "nextResetAt",
+          "played"
+        ]
       }
     },
     "parameters": {}
@@ -1487,6 +1591,98 @@
           },
           "429": {
             "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Game catalogue",
+        "responses": {
+          "200": {
+            "description": "Active games",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/challenges/today": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Today's daily challenge (never the answer)",
+        "description": "Session optional: `played` is false when signed out. Cache-Control: private, no-store.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{2,32}$/u"
+            },
+            "required": true,
+            "name": "gameId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8
+            },
+            "required": false,
+            "name": "language",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Today's challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (game or language)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MAINTENANCE (no puzzle scheduled)",
             "content": {
               "application/json": {
                 "schema": {
