@@ -11,6 +11,7 @@ import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createApiApp } from '../../src/api.ts';
+import { WordSets } from '../../src/modules/games/word-sets.ts';
 import { loadConfig } from '../../src/config/env.ts';
 import { consents, moderationReports, playerProfiles, players } from '../../src/db/schema/index.ts';
 import type { RateLimiter } from '../../src/http/rate-limit.ts';
@@ -38,6 +39,7 @@ const app = createApiApp({
   logger: pino({ level: 'silent' }),
   db,
   redis,
+  wordSets: new WordSets(db),
   readiness: {},
   rateLimiter: noLimits,
 });

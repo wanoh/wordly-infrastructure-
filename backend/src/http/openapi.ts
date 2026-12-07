@@ -1,6 +1,14 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
+  ActiveGameSessionsResponse,
+  CreateGameSessionRequest,
+  GameSessionView,
+  GuessRequest,
+  GuessResponse,
+  IDEMPOTENCY_HEADER,
+  StatsQuery,
+  StatsView,
   GamesResponse,
   TodayChallengeQuery,
   TodayChallengeResponse,
@@ -339,6 +347,118 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: errorResponse('VALIDATION_FAILED'),
       404: errorResponse('NOT_FOUND (game or language)'),
       503: errorResponse('MAINTENANCE (no puzzle scheduled)'),
+    },
+  });
+
+  const gameSession = GameSessionView.meta({ id: 'GameSessionView' });
+  const sessionIdParam = z.object({ id: Uuid });
+  const notFound = errorResponse('NOT_FOUND');
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/sessions',
+    tags: ['games'],
+    summary: 'Start (or resume) a daily or practice session',
+    description:
+      'Daily: returns the existing session for today (200) or creates it (201). Practice: resumes the open practice puzzle (200) or uses one unit of the daily practice allowance (201). The answer is present only once the session has ended.',
+    ...authed,
+    parameters: [
+      csrfHeader,
+      {
+        name: IDEMPOTENCY_HEADER,
+        in: 'header' as const,
+        required: true,
+        schema: { type: 'string' as const, format: 'uuid' },
+        description: 'Same key + same body replays the first response',
+      },
+    ],
+    request: {
+      body: {
+        required: true,
+        content: json(CreateGameSessionRequest.meta({ id: 'CreateGameSessionRequest' })),
+      },
+    },
+    responses: {
+      200: { description: 'Existing session', content: json(gameSession) },
+      201: { description: 'Session created', content: json(gameSession) },
+      400: errorResponse('VALIDATION_FAILED (incl. missing Idempotency-Key)'),
+      401: unauthenticated,
+      403: errorResponse('LIMIT_REACHED (practice) or FORBIDDEN (CSRF/origin)'),
+      404: errorResponse('NOT_FOUND (game or language)'),
+      409: errorResponse('IDEMPOTENCY_CONFLICT'),
+      503: errorResponse('MAINTENANCE (no puzzle available)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/sessions/active',
+    tags: ['games'],
+    summary: 'Active sessions to resume (never answers)',
+    ...authed,
+    responses: {
+      200: {
+        description: 'Active sessions',
+        content: json(ActiveGameSessionsResponse.meta({ id: 'ActiveGameSessionsResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/sessions/{id}',
+    tags: ['games'],
+    summary: 'One of my sessions; answer only once it has ended',
+    ...authed,
+    request: { params: sessionIdParam },
+    responses: {
+      200: { description: 'Session', content: json(gameSession) },
+      401: unauthenticated,
+      404: notFound,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/sessions/{id}/guesses',
+    tags: ['games'],
+    summary: 'Submit a guess',
+    ...writeParams,
+    description:
+      'A repeated clientGuessId returns the original result. NOT_IN_WORD_LIST, INVALID_GUESS_LENGTH and VALIDATION_FAILED do not use an attempt.',
+    ...authed,
+    request: {
+      params: sessionIdParam,
+      body: { required: true, content: json(GuessRequest.meta({ id: 'GuessRequest' })) },
+    },
+    responses: {
+      200: {
+        description: 'Guess result',
+        content: json(GuessResponse.meta({ id: 'GuessResponse' })),
+      },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+      404: notFound,
+      409: errorResponse('SESSION_FINISHED'),
+      422: errorResponse('NOT_IN_WORD_LIST or INVALID_GUESS_LENGTH'),
+      429: rateLimited,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/stats/me',
+    tags: ['games'],
+    summary: 'My daily statistics for a game',
+    ...authed,
+    request: { query: StatsQuery },
+    responses: {
+      200: { description: 'Statistics', content: json(StatsView.meta({ id: 'StatsView' })) },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      404: notFound,
     },
   });
 

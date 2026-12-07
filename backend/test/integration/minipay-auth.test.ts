@@ -20,6 +20,7 @@ import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
 import { hashDeviceCredential } from '../../src/modules/identity/credentials.ts';
 import type { ProofVerifier } from '../../src/modules/identity/minipay-auth.service.ts';
+import { WordSets } from '../../src/modules/games/word-sets.ts';
 import { testEnv } from '../helpers/env.ts';
 
 const ORIGIN = 'http://localhost:3000';
@@ -44,7 +45,16 @@ const recordingVerifier: ProofVerifier = {
   },
 };
 
-const app = createApiApp({ config, logger, db, redis, readiness, now, rateLimiter: noLimits });
+const app = createApiApp({
+  config,
+  logger,
+  db,
+  redis,
+  readiness,
+  wordSets: new WordSets(db),
+  now,
+  rateLimiter: noLimits,
+});
 
 beforeAll(async () => {
   await redis.connect();
@@ -234,7 +244,15 @@ describe('POST /v1/auth/minipay/session', () => {
 });
 
 describe('rate limits (Redis)', () => {
-  const limited = createApiApp({ config, logger, db, redis, readiness, now });
+  const limited = createApiApp({
+    config,
+    logger,
+    db,
+    redis,
+    readiness,
+    wordSets: new WordSets(db),
+    now,
+  });
 
   beforeEach(async () => {
     const keys = await redis.keys('rl:*');
@@ -304,6 +322,7 @@ describe('wallet proof challenge', () => {
       logger,
       db,
       redis,
+      wordSets: new WordSets(db),
       readiness,
       rateLimiter: noLimits,
     });
@@ -367,6 +386,7 @@ describe('wallet proof challenge', () => {
       logger,
       db,
       redis,
+      wordSets: new WordSets(db),
       readiness,
       now,
       rateLimiter: noLimits,

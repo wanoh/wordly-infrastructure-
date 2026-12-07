@@ -8,6 +8,9 @@ import type { Database } from './infra/db.ts';
 import type { ReadinessCheck } from './modules/health/health.routes.ts';
 import { GamesService } from './modules/games/games.service.ts';
 import { gamesRouter } from './modules/games/games.routes.ts';
+import { GameSessionService } from './modules/games/game-session.service.ts';
+import { sessionsRouter } from './modules/games/sessions.routes.ts';
+import type { WordSets } from './modules/games/word-sets.ts';
 import { MiniPayAuthService, type ProofVerifier } from './modules/identity/minipay-auth.service.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
 import { SessionService } from './modules/identity/session.service.ts';
@@ -22,6 +25,8 @@ export interface ApiDependencies {
   db: Database;
   redis: Redis;
   readiness: Readonly<Record<string, ReadinessCheck>>;
+  /** Loaded by the caller (server boot) and kept fresh via the words-published channel. */
+  wordSets: WordSets;
   /** Test seams. */
   now?: () => Date;
   proofVerifier?: ProofVerifier;
@@ -71,7 +76,20 @@ export function createApiApp(deps: ApiDependencies): Express {
     ...clock,
   });
   const reports = new ReportService({ db });
-  const gamesService = new GamesService({ db, dailyTimeZone: config.DAILY_TZ, ...clock });
+  const gameSessions = new GameSessionService({
+    db,
+    wordSets: deps.wordSets,
+    dailyTimeZone: config.DAILY_TZ,
+    // Replaced by entitlements (`practice.daily_limit`) in M2-6.
+    practiceLimit: () => Promise.resolve(config.PRACTICE_DAILY_LIMIT),
+    ...clock,
+  });
+  const gamesService = new GamesService({
+    db,
+    dailyTimeZone: config.DAILY_TZ,
+    playedLookup: gameSessions.hasFinishedDaily,
+    ...clock,
+  });
 
   return createApp({
     config,
@@ -90,6 +108,13 @@ export function createApiApp(deps: ApiDependencies): Express {
         },
       }),
       gamesRouter(gamesService),
+      sessionsRouter({
+        db,
+        sessions,
+        service: gameSessions,
+        limiter,
+        limits: { guessesPerMinute: config.GUESSES_PER_MINUTE },
+      }),
       profilesRouter({
         sessions,
         profiles,

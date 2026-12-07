@@ -1,0 +1,538 @@
+import { applyGuess, fromFeedbackWire, toFeedbackWire, type Language } from '@wordplay/game-engine';
+import type {
+  CreateGameSessionRequest,
+  GameSessionView,
+  GuessRequest,
+  GuessResponse,
+  GuessView,
+  StatsLevel,
+  StatsView,
+} from '@wordplay/schemas';
+import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import {
+  dailyChallenges,
+  gameSessions,
+  games,
+  guesses,
+  playerStats,
+  usageCounters,
+  words,
+} from '../../db/schema/index.ts';
+import { AppError } from '../../http/errors.ts';
+import type { Database, Transaction } from '../../infra/db.ts';
+import { nextResetAt, puzzleDateFor } from './daily-time.ts';
+import type { DailyPlayedLookup } from './games.service.ts';
+import { pickPracticeWord, practiceExcludedDates } from './practice.ts';
+import {
+  toGameSessionView,
+  toGuessResponse,
+  toStatsView,
+  type SessionRecord,
+} from './session-view.ts';
+import { projectStats, type DailyResult, type StatsProjection } from './stats.ts';
+import type { WordSets } from './word-sets.ts';
+
+/** Practice puzzles allowed per puzzle date; `null` = unlimited. Entitlements answer from M2-6. */
+export type PracticeLimitLookup = (playerId: string) => Promise<number | null>;
+export type StatsLevelLookup = (playerId: string) => Promise<StatsLevel>;
+
+export const PRACTICE_FEATURE_KEY = 'practice.daily_limit';
+
+export interface GameSessionServiceOptions {
+  db: Database;
+  wordSets: WordSets;
+  dailyTimeZone: string;
+  practiceLimit: PracticeLimitLookup;
+  statsLevel?: StatsLevelLookup;
+  now?: () => Date;
+}
+
+type SessionRow = typeof gameSessions.$inferSelect;
+type Db = Database | Transaction;
+
+const engineLanguage = (language: string): Language => {
+  if (language === 'en') return language;
+  throw new Error(`Game engine does not support language ${language}`);
+};
+
+/**
+ * Daily and practice sessions and guesses (Backend PRD §5.3). The server is the only
+ * authority on answers, outcomes and stats (CLAUDE.md rule 1).
+ */
+export class GameSessionService {
+  readonly #db: Database;
+  readonly #wordSets: WordSets;
+  readonly #tz: string;
+  readonly #practiceLimit: PracticeLimitLookup;
+  readonly #statsLevel: StatsLevelLookup;
+  readonly #now: () => Date;
+
+  constructor(options: GameSessionServiceOptions) {
+    this.#db = options.db;
+    this.#wordSets = options.wordSets;
+    this.#tz = options.dailyTimeZone;
+    this.#practiceLimit = options.practiceLimit;
+    this.#statsLevel = options.statsLevel ?? (() => Promise.resolve('basic'));
+    this.#now = options.now ?? (() => new Date());
+  }
+
+  /** `played` on `GET /challenges/today`: a finished daily session exists. */
+  readonly hasFinishedDaily: DailyPlayedLookup = async (playerId, challengeId) => {
+    const [row] = await this.#db
+      .select({ id: gameSessions.id })
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.playerId, playerId),
+          eq(gameSessions.dailyChallengeId, challengeId),
+          eq(gameSessions.mode, 'daily'),
+          ne(gameSessions.status, 'active'),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  };
+
+  /**
+   * Runs inside the caller's (idempotency) transaction. Daily returns the player's existing
+   * session for today (200) or creates it (201). Practice resumes the open practice puzzle
+   * or consumes one unit of the daily practice allowance and starts a new one.
+   */
+  async create(
+    tx: Transaction,
+    playerId: string,
+    input: CreateGameSessionRequest,
+  ): Promise<{ status: 200 | 201; body: GameSessionView }> {
+    const [game] = await tx
+      .select()
+      .from(games)
+      .where(and(eq(games.id, input.gameId), eq(games.active, true)))
+      .limit(1);
+    if (game === undefined) throw new AppError('NOT_FOUND', 'Unknown game');
+    if (!game.modes.includes(input.mode)) {
+      throw new AppError('VALIDATION_FAILED', 'Mode not offered for this game');
+    }
+    const language = input.language ?? game.config.languages[0];
+    if (language === undefined || !game.config.languages.includes(language)) {
+      throw new AppError('NOT_FOUND', 'Game not offered in that language');
+    }
+    const now = this.#now();
+    const today = puzzleDateFor(now, this.#tz);
+    const common = {
+      playerId,
+      gameId: game.id,
+      language,
+      wordLength: game.wordLength,
+      maxAttempts: game.maxAttempts,
+      startedAt: now,
+    };
+
+    if (input.mode === 'daily') {
+      const [challenge] = await tx
+        .select({ id: dailyChallenges.id, wordId: dailyChallenges.wordId })
+        .from(dailyChallenges)
+        .where(
+          and(
+            eq(dailyChallenges.gameId, game.id),
+            eq(dailyChallenges.language, language),
+            eq(dailyChallenges.puzzleDate, today),
+          ),
+        )
+        .limit(1);
+      if (challenge === undefined) {
+        throw new AppError('MAINTENANCE', "Today's puzzle is not available yet");
+      }
+      // The partial unique index decides races: exactly one insert wins (acceptance 5).
+      const [created] = await tx
+        .insert(gameSessions)
+        .values({
+          ...common,
+          mode: 'daily',
+          dailyChallengeId: challenge.id,
+          answerWordId: challenge.wordId,
+          expiresAt: nextResetAt(now, this.#tz),
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (created) return { status: 201, body: await this.#view(tx, created) };
+      const [existing] = await tx
+        .select()
+        .from(gameSessions)
+        .where(
+          and(
+            eq(gameSessions.playerId, playerId),
+            eq(gameSessions.dailyChallengeId, challenge.id),
+            eq(gameSessions.mode, 'daily'),
+          ),
+        )
+        .limit(1);
+      if (existing === undefined) throw new Error('daily session conflict without a row');
+      return { status: 200, body: await this.#view(tx, existing) };
+    }
+
+    // Practice: serialize this player's starts for the game, then resume or start.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`practice:${playerId}:${game.id}`}))`,
+    );
+    const [open] = await tx
+      .select()
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.playerId, playerId),
+          eq(gameSessions.gameId, game.id),
+          eq(gameSessions.mode, 'practice'),
+          eq(gameSessions.status, 'active'),
+        ),
+      )
+      .limit(1);
+    if (open) return { status: 200, body: await this.#view(tx, open) };
+
+    await this.#consumePractice(tx, playerId, today, now);
+
+    const excluded = await tx
+      .select({ word: words.word })
+      .from(dailyChallenges)
+      .innerJoin(words, eq(words.id, dailyChallenges.wordId))
+      .where(
+        and(
+          eq(dailyChallenges.gameId, game.id),
+          eq(dailyChallenges.language, language),
+          inArray(dailyChallenges.puzzleDate, practiceExcludedDates(today)),
+        ),
+      );
+    const pick = pickPracticeWord(
+      this.#wordSets.answers(language, game.wordLength),
+      new Set(excluded.map((e) => e.word)),
+    );
+    if (pick === undefined) {
+      throw new AppError('MAINTENANCE', 'Practice is not available right now');
+    }
+    const [created] = await tx
+      .insert(gameSessions)
+      .values({ ...common, mode: 'practice', answerWordId: pick.id })
+      .returning();
+    if (created === undefined) throw new Error('practice insert returned no row');
+    return { status: 201, body: await this.#view(tx, created) };
+  }
+
+  /** Own sessions only; others are indistinguishable from missing ones. */
+  async get(playerId: string, sessionId: string): Promise<GameSessionView> {
+    return this.#db.transaction(async (tx) => {
+      const session = await this.#lockOwn(tx, playerId, sessionId);
+      return this.#view(tx, await this.#expireIfDue(tx, session));
+    });
+  }
+
+  /** Resume list: active, unexpired sessions (never contains answers). */
+  async active(playerId: string): Promise<GameSessionView[]> {
+    return this.#db.transaction(async (tx) => {
+      await this.#expireDue(tx, playerId);
+      const rows = await tx
+        .select()
+        .from(gameSessions)
+        .where(and(eq(gameSessions.playerId, playerId), eq(gameSessions.status, 'active')))
+        .orderBy(asc(gameSessions.startedAt));
+      return Promise.all(rows.map((row) => this.#view(tx, row)));
+    });
+  }
+
+  /**
+   * One guess under a row lock on the session (acceptance 4). A repeated `clientGuessId`
+   * returns the original result; refused guesses (unknown word, bad length) consume nothing.
+   */
+  async guess(playerId: string, sessionId: string, input: GuessRequest): Promise<GuessResponse> {
+    const outcome = await this.#db.transaction(async (tx) => {
+      const locked = await this.#lockOwn(tx, playerId, sessionId);
+
+      const [previous] = await tx
+        .select()
+        .from(guesses)
+        .where(
+          and(eq(guesses.sessionId, locked.id), eq(guesses.clientGuessId, input.clientGuessId)),
+        )
+        .limit(1);
+      if (previous) {
+        const ended = previous.attemptNo === locked.attemptsUsed && locked.status !== 'active';
+        const answer = await this.#answerOf(tx, locked);
+        const stats =
+          ended && locked.mode === 'daily' ? await this.#statsView(tx, locked) : undefined;
+        return {
+          kind: 'ok' as const,
+          response: toGuessResponse(
+            previous,
+            {
+              status: ended ? locked.status : 'active',
+              attemptsUsed: previous.attemptNo,
+              maxAttempts: locked.maxAttempts,
+            },
+            answer,
+            stats,
+          ),
+        };
+      }
+
+      const session = await this.#expireIfDue(tx, locked);
+      // Return instead of throwing so a just-applied expiry commits.
+      if (session.status !== 'active') return { kind: 'finished' as const };
+
+      const history = await this.#guessesOf(tx, session.id);
+      const answer = await this.#answerOf(tx, session);
+      const result = applyGuess(
+        {
+          status: 'active',
+          wordLength: session.wordLength,
+          maxAttempts: session.maxAttempts,
+          guesses: history.map((g) => ({ guess: g.guess, feedback: fromFeedbackWire(g.feedback) })),
+        },
+        input.guess,
+        {
+          answer,
+          language: engineLanguage(session.language),
+          isAllowedWord: (word) =>
+            this.#wordSets.isAllowed(session.language, session.wordLength, word),
+        },
+      );
+      if (!result.ok) {
+        throw new AppError(result.error, GUESS_ERROR_MESSAGES[result.error]);
+      }
+
+      const feedback = toFeedbackWire(result.feedback);
+      const ended = result.status !== 'active';
+      const endedAt = ended ? this.#now() : null;
+      await tx.insert(guesses).values({
+        sessionId: session.id,
+        attemptNo: result.attemptNo,
+        guess: result.state.guesses[result.attemptNo - 1]?.guess ?? '',
+        feedback,
+        clientGuessId: input.clientGuessId,
+      });
+      const [updated] = await tx
+        .update(gameSessions)
+        .set({
+          attemptsUsed: result.attemptNo,
+          status: result.status,
+          endedAt,
+          version: sql`${gameSessions.version} + 1`,
+        })
+        .where(eq(gameSessions.id, session.id))
+        .returning();
+      if (updated === undefined) throw new Error('session vanished under lock');
+      const stats =
+        ended && updated.mode === 'daily' ? await this.#refreshStats(tx, updated) : undefined;
+      return {
+        kind: 'ok' as const,
+        response: toGuessResponse(
+          { attemptNo: result.attemptNo, feedback },
+          updated,
+          answer,
+          stats,
+        ),
+      };
+    });
+    if (outcome.kind === 'finished') {
+      throw new AppError('SESSION_FINISHED', 'This puzzle has ended');
+    }
+    return outcome.response;
+  }
+
+  /** `GET /stats/me`: daily statistics for one game. */
+  async stats(playerId: string, gameId: string): Promise<StatsView> {
+    return this.#db.transaction(async (tx) => {
+      const [game] = await tx.select().from(games).where(eq(games.id, gameId)).limit(1);
+      if (game === undefined) throw new AppError('NOT_FOUND', 'Unknown game');
+      await this.#expireDue(tx, playerId, gameId);
+      const [row] = await tx
+        .select()
+        .from(playerStats)
+        .where(and(eq(playerStats.playerId, playerId), eq(playerStats.gameId, gameId)))
+        .limit(1);
+      const projection: StatsProjection = row
+        ? { ...row, guessDistribution: row.guessDistribution }
+        : projectStats([], game.maxAttempts);
+      return toStatsView(
+        gameId,
+        projection,
+        await this.#statsLevel(playerId),
+        puzzleDateFor(this.#now(), this.#tz),
+      );
+    });
+  }
+
+  // -------------------------------------------------------------------------------------
+
+  async #consumePractice(tx: Transaction, playerId: string, today: string, now: Date) {
+    const limit = await this.#practiceLimit(playerId);
+    const refuse = () =>
+      new AppError('LIMIT_REACHED', 'Daily practice limit reached', {
+        details: { limit, resetsAt: nextResetAt(now, this.#tz).toISOString() },
+      });
+    if (limit !== null && limit <= 0) throw refuse();
+    // Atomic conditional upsert: no row back means the allowance is used up.
+    const [row] = await tx
+      .insert(usageCounters)
+      .values({ playerId, featureKey: PRACTICE_FEATURE_KEY, periodKey: today, count: 1 })
+      .onConflictDoUpdate({
+        target: [usageCounters.playerId, usageCounters.featureKey, usageCounters.periodKey],
+        set: { count: sql`${usageCounters.count} + 1` },
+        ...(limit !== null && { setWhere: sql`${usageCounters.count} < ${limit}` }),
+      })
+      .returning({ count: usageCounters.count });
+    if (row === undefined) throw refuse();
+  }
+
+  async #lockOwn(tx: Transaction, playerId: string, sessionId: string): Promise<SessionRow> {
+    const [row] = await tx
+      .select()
+      .from(gameSessions)
+      .where(and(eq(gameSessions.id, sessionId), eq(gameSessions.playerId, playerId)))
+      .for('update')
+      .limit(1);
+    if (row === undefined) throw new AppError('NOT_FOUND', 'Session not found');
+    return row;
+  }
+
+  /** Lazy expiry: daily sessions end at the next reset. */
+  async #expireIfDue(tx: Transaction, session: SessionRow): Promise<SessionRow> {
+    if (session.status !== 'active' || session.expiresAt === null) return session;
+    if (session.expiresAt > this.#now()) return session;
+    const [expired] = await tx
+      .update(gameSessions)
+      .set({
+        status: 'expired',
+        endedAt: session.expiresAt,
+        version: sql`${gameSessions.version} + 1`,
+      })
+      .where(eq(gameSessions.id, session.id))
+      .returning();
+    if (expired === undefined) throw new Error('session vanished under lock');
+    if (expired.mode === 'daily') await this.#refreshStats(tx, expired);
+    return expired;
+  }
+
+  async #expireDue(tx: Transaction, playerId: string, gameId?: string): Promise<void> {
+    const expired = await tx
+      .update(gameSessions)
+      .set({
+        status: 'expired',
+        endedAt: sql`${gameSessions.expiresAt}`,
+        version: sql`${gameSessions.version} + 1`,
+      })
+      .where(
+        and(
+          eq(gameSessions.playerId, playerId),
+          eq(gameSessions.status, 'active'),
+          isNotNull(gameSessions.expiresAt),
+          lte(gameSessions.expiresAt, this.#now()),
+          ...(gameId === undefined ? [] : [eq(gameSessions.gameId, gameId)]),
+        ),
+      )
+      .returning();
+    const refreshed = new Set<string>();
+    for (const s of expired) {
+      if (s.mode !== 'daily' || refreshed.has(s.gameId)) continue;
+      refreshed.add(s.gameId);
+      await this.#refreshStats(tx, s);
+    }
+  }
+
+  /** Rebuilds `player_stats` for the session's player and game from finished dailies. */
+  async #refreshStats(tx: Transaction, session: SessionRow): Promise<StatsView> {
+    const rows = await tx
+      .select({
+        puzzleDate: dailyChallenges.puzzleDate,
+        status: gameSessions.status,
+        attemptsUsed: gameSessions.attemptsUsed,
+        maxAttempts: gameSessions.maxAttempts,
+      })
+      .from(gameSessions)
+      .innerJoin(dailyChallenges, eq(dailyChallenges.id, gameSessions.dailyChallengeId))
+      .where(
+        and(
+          eq(gameSessions.playerId, session.playerId),
+          eq(gameSessions.gameId, session.gameId),
+          eq(gameSessions.mode, 'daily'),
+          ne(gameSessions.status, 'active'),
+        ),
+      );
+    const maxAttempts = rows.reduce((m, r) => Math.max(m, r.maxAttempts), session.maxAttempts);
+    const results: DailyResult[] = rows.map((r) => ({
+      puzzleDate: r.puzzleDate,
+      won: r.status === 'won',
+      attemptsUsed: r.attemptsUsed,
+    }));
+    const p = projectStats(results, maxAttempts);
+    const values = { ...p, updatedAt: this.#now() };
+    await tx
+      .insert(playerStats)
+      .values({ playerId: session.playerId, gameId: session.gameId, ...values })
+      .onConflictDoUpdate({ target: [playerStats.playerId, playerStats.gameId], set: values });
+    return toStatsView(
+      session.gameId,
+      p,
+      await this.#statsLevel(session.playerId),
+      puzzleDateFor(this.#now(), this.#tz),
+    );
+  }
+
+  async #statsView(tx: Transaction, session: SessionRow): Promise<StatsView | undefined> {
+    const [row] = await tx
+      .select()
+      .from(playerStats)
+      .where(
+        and(eq(playerStats.playerId, session.playerId), eq(playerStats.gameId, session.gameId)),
+      )
+      .limit(1);
+    if (row === undefined) return undefined;
+    return toStatsView(
+      session.gameId,
+      row,
+      await this.#statsLevel(session.playerId),
+      puzzleDateFor(this.#now(), this.#tz),
+    );
+  }
+
+  async #guessesOf(db: Db, sessionId: string): Promise<GuessView[]> {
+    return db
+      .select({ attemptNo: guesses.attemptNo, guess: guesses.guess, feedback: guesses.feedback })
+      .from(guesses)
+      .where(eq(guesses.sessionId, sessionId))
+      .orderBy(asc(guesses.attemptNo));
+  }
+
+  /** Read server-side only; the mapper decides whether it may leave (L12). */
+  async #answerOf(db: Db, session: SessionRow): Promise<string> {
+    const [row] = await db
+      .select({ word: words.word })
+      .from(words)
+      .where(eq(words.id, session.answerWordId))
+      .limit(1);
+    if (row === undefined) throw new Error('session answer word missing');
+    return row.word;
+  }
+
+  async #view(db: Db, session: SessionRow): Promise<GameSessionView> {
+    let puzzleDate: string | null = null;
+    if (session.dailyChallengeId !== null) {
+      const [c] = await db
+        .select({ puzzleDate: dailyChallenges.puzzleDate })
+        .from(dailyChallenges)
+        .where(eq(dailyChallenges.id, session.dailyChallengeId))
+        .limit(1);
+      puzzleDate = c?.puzzleDate ?? null;
+    }
+    const record: SessionRecord = { ...session, puzzleDate };
+    return toGameSessionView(
+      record,
+      await this.#guessesOf(db, session.id),
+      await this.#answerOf(db, session),
+    );
+  }
+}
+
+const GUESS_ERROR_MESSAGES = {
+  SESSION_FINISHED: 'This puzzle has ended',
+  VALIDATION_FAILED: 'Guess must contain letters only',
+  INVALID_GUESS_LENGTH: 'Guess has the wrong number of letters',
+  NOT_IN_WORD_LIST: 'Not in the word list',
+} as const;

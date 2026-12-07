@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PlanId } from './features.js';
-import { IsoDateTime, Uuid } from './primitives.js';
+import { FeedbackWire, IsoDateTime, Uuid } from './primitives.js';
 
 export const GAME_MODES = ['daily', 'practice', 'match'] as const;
 export const GameMode = z.enum(GAME_MODES);
@@ -41,3 +41,98 @@ export const TodayChallengeResponse = z.object({
   played: z.boolean(),
 });
 export type TodayChallengeResponse = z.output<typeof TodayChallengeResponse>;
+
+// ---------------------------------------------------------------------------------------
+// Sessions & guesses (Backend PRD §5.3). The answer appears only once a session is over.
+
+export const GAME_SESSION_STATUSES = ['active', 'won', 'lost', 'expired', 'abandoned'] as const;
+export const GameSessionStatus = z.enum(GAME_SESSION_STATUSES);
+export type GameSessionStatus = z.output<typeof GameSessionStatus>;
+
+/** Modes a player can start over REST. Match sessions are created by the match service. */
+export const SoloMode = z.enum(['daily', 'practice']);
+export type SoloMode = z.output<typeof SoloMode>;
+
+/** `POST /v1/sessions` (requires `Idempotency-Key`). Language defaults to the game's first. */
+export const CreateGameSessionRequest = z.strictObject({
+  gameId: GameId,
+  mode: SoloMode,
+  language: z.string().min(2).max(8).optional(),
+});
+export type CreateGameSessionRequest = z.output<typeof CreateGameSessionRequest>;
+
+export const GuessView = z.object({
+  attemptNo: z.int().min(1),
+  guess: z.string().regex(/^[A-Z]+$/u),
+  feedback: FeedbackWire,
+});
+export type GuessView = z.output<typeof GuessView>;
+
+export const GameSessionView = z.object({
+  id: Uuid,
+  gameId: GameId,
+  mode: GameMode,
+  language: z.string().min(2),
+  /** Daily sessions only. */
+  puzzleDate: z.iso.date().optional(),
+  wordLength: z.int(),
+  maxAttempts: z.int(),
+  status: GameSessionStatus,
+  guesses: z.array(GuessView),
+  attemptsLeft: z.int().min(0),
+  startedAt: IsoDateTime,
+  endedAt: IsoDateTime.optional(),
+  /** Daily sessions end at the next reset. */
+  expiresAt: IsoDateTime.optional(),
+  /** Present only when `status` is not `active` (LOOPHOLES L12). */
+  answer: z
+    .string()
+    .regex(/^[A-Z]+$/u)
+    .optional(),
+});
+export type GameSessionView = z.output<typeof GameSessionView>;
+
+export const ActiveGameSessionsResponse = z.object({ sessions: z.array(GameSessionView) });
+export type ActiveGameSessionsResponse = z.output<typeof ActiveGameSessionsResponse>;
+
+/** Raw input is normalized server-side by the game engine. */
+export const GuessRequest = z.strictObject({
+  guess: z.string().min(1).max(32),
+  clientGuessId: Uuid,
+});
+export type GuessRequest = z.output<typeof GuessRequest>;
+
+export const StatsLevel = z.enum(['basic', 'advanced']);
+export type StatsLevel = z.output<typeof StatsLevel>;
+
+/** Daily-mode statistics. Streaks count consecutive puzzle dates won (D-07 timezone). */
+export const StatsView = z.object({
+  gameId: GameId,
+  level: StatsLevel,
+  played: z.int().min(0),
+  won: z.int().min(0),
+  currentStreak: z.int().min(0),
+  maxStreak: z.int().min(0),
+  lastDailyDate: z.iso.date().optional(),
+  /** `advanced` only: wins by attempts used, index 0 = solved in 1. */
+  guessDistribution: z.array(z.int().min(0)).optional(),
+});
+export type StatsView = z.output<typeof StatsView>;
+
+export const StatsQuery = z.object({ gameId: GameId });
+export type StatsQuery = z.output<typeof StatsQuery>;
+
+export const GuessResponse = z.object({
+  attemptNo: z.int().min(1),
+  feedback: FeedbackWire,
+  status: GameSessionStatus,
+  attemptsLeft: z.int().min(0),
+  /** Present only when this guess ended the session. */
+  answer: z
+    .string()
+    .regex(/^[A-Z]+$/u)
+    .optional(),
+  /** Daily sessions, when this guess ended the session. */
+  stats: StatsView.optional(),
+});
+export type GuessResponse = z.output<typeof GuessResponse>;

@@ -9,3 +9,6 @@ export function createDatabase(databaseUrl: string) {
   const db = drizzle(pool, { schema });
   return { pool, db };
 }
+
+/** A transaction handle; services that take one never open their own transaction. */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];

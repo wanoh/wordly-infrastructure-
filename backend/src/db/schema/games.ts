@@ -7,16 +7,20 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { idColumn, sqlList } from './columns.ts';
+import { players } from './identity.ts';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
 export const WORD_LIST_KINDS = ['answer', 'allowed'] as const;
+export const SESSION_MODES = ['daily', 'practice', 'match'] as const;
+export const GAME_SESSION_STATUSES = ['active', 'won', 'lost', 'expired', 'abandoned'] as const;
 
 /** Per-game settings that are not columns. */
 export interface GameConfig {
@@ -106,4 +110,105 @@ export const dailyChallenges = pgTable(
     uniqueIndex('daily_challenges_date_key').on(t.gameId, t.language, t.puzzleDate),
     index('daily_challenges_word_idx').on(t.gameId, t.language, t.wordId),
   ],
+);
+
+/**
+ * Backend PRD §4.2. `language` goes beyond the PRD (practice needs it to pick and check
+ * words). `match_id` gets its foreign key when `matches` arrives (M4).
+ */
+export const gameSessions = pgTable(
+  'game_sessions',
+  {
+    id: idColumn(),
+    playerId: uuid('player_id')
+      .notNull()
+      .references(() => players.id),
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id),
+    mode: text('mode', { enum: SESSION_MODES }).notNull(),
+    language: text('language').notNull(),
+    dailyChallengeId: uuid('daily_challenge_id').references(() => dailyChallenges.id),
+    matchId: uuid('match_id'),
+    answerWordId: uuid('answer_word_id')
+      .notNull()
+      .references(() => words.id),
+    wordLength: integer('word_length').notNull(),
+    maxAttempts: integer('max_attempts').notNull(),
+    status: text('status', { enum: GAME_SESSION_STATUSES }).notNull().default('active'),
+    attemptsUsed: integer('attempts_used').notNull().default(0),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+    expiresAt: ts('expires_at'),
+    version: integer('version').notNull().default(0),
+  },
+  (t) => [
+    // One daily session per player per puzzle (General PRD §7.2, acceptance 5).
+    uniqueIndex('game_sessions_daily_key')
+      .on(t.playerId, t.dailyChallengeId)
+      .where(sql`${t.mode} = 'daily'`),
+    // One open practice puzzle per player and game: starting again resumes it.
+    uniqueIndex('game_sessions_practice_active_key')
+      .on(t.playerId, t.gameId)
+      .where(sql`${t.mode} = 'practice' and ${t.status} = 'active'`),
+    index('game_sessions_player_active_idx')
+      .on(t.playerId, t.gameId)
+      .where(sql`${t.status} = 'active'`),
+    index('game_sessions_player_game_idx').on(t.playerId, t.gameId, t.mode),
+    check('game_sessions_mode_check', sql.raw(`mode in (${sqlList(SESSION_MODES)})`)),
+    check('game_sessions_status_check', sql.raw(`status in (${sqlList(GAME_SESSION_STATUSES)})`)),
+    check(
+      'game_sessions_daily_challenge_check',
+      sql`(${t.mode} = 'daily') = (${t.dailyChallengeId} is not null)`,
+    ),
+    check('game_sessions_attempts_check', sql`${t.attemptsUsed} between 0 and ${t.maxAttempts}`),
+    check('game_sessions_ended_check', sql`(${t.status} = 'active') = (${t.endedAt} is null)`),
+  ],
+);
+
+export const guesses = pgTable(
+  'guesses',
+  {
+    id: idColumn(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => gameSessions.id),
+    attemptNo: integer('attempt_no').notNull(),
+    guess: text('guess').notNull(),
+    /** Wire format, one of C|P|A per letter, e.g. "CPAAC". */
+    feedback: text('feedback').notNull(),
+    clientGuessId: uuid('client_guess_id').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('guesses_attempt_key').on(t.sessionId, t.attemptNo),
+    uniqueIndex('guesses_client_guess_key').on(t.sessionId, t.clientGuessId),
+    check('guesses_attempt_no_check', sql`${t.attemptNo} >= 1`),
+    check('guesses_guess_check', sql`${t.guess} ~ '^[A-Z]+$'`),
+    check(
+      'guesses_feedback_check',
+      sql`${t.feedback} ~ '^[CPA]+$' and length(${t.feedback}) = length(${t.guess})`,
+    ),
+  ],
+);
+
+/** Daily-mode projection, recomputed from finished daily sessions (Backend PRD §4.2). */
+export const playerStats = pgTable(
+  'player_stats',
+  {
+    playerId: uuid('player_id')
+      .notNull()
+      .references(() => players.id),
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id),
+    played: integer('played').notNull().default(0),
+    won: integer('won').notNull().default(0),
+    currentStreak: integer('current_streak').notNull().default(0),
+    maxStreak: integer('max_streak').notNull().default(0),
+    guessDistribution: integer('guess_distribution').array().notNull(),
+    lastDailyDate: date('last_daily_date', { mode: 'string' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.playerId, t.gameId] })],
 );
