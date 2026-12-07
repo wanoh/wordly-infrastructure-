@@ -1,15 +1,16 @@
+import { Tile, type TileState } from '@wordplay/ui';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { PlayCta } from '../components/play-cta';
 import { SiteFooter } from '../components/site-footer';
 import { TrackView } from '../components/track-view';
 
-const DEMO: { letter: string; tone: string }[] = [
-  { letter: 'W', tone: 'bg-tile-correct' },
-  { letter: 'O', tone: 'bg-tile-absent' },
-  { letter: 'R', tone: 'bg-tile-present' },
-  { letter: 'D', tone: 'bg-tile-absent' },
-  { letter: 'S', tone: 'bg-tile-correct' },
+const DEMO: { letter: string; state: TileState }[] = [
+  { letter: 'W', state: 'correct' },
+  { letter: 'O', state: 'absent' },
+  { letter: 'R', state: 'present' },
+  { letter: 'D', state: 'absent' },
+  { letter: 'S', state: 'correct' },
 ];
 
 /**
@@ -22,14 +23,12 @@ export default async function Landing() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-10">
       <main className="flex flex-col gap-8">
         <header className="flex flex-col items-center gap-4 text-center">
-          <div aria-hidden="true" className="flex gap-1.5">
-            {DEMO.map(({ letter, tone }, i) => (
-              <span
-                key={i}
-                className={`${tone} flex size-12 items-center justify-center rounded-md text-2xl font-bold text-on-tile`}
-              >
-                {letter}
-              </span>
+          <div
+            aria-hidden="true"
+            className="grid w-64 grid-cols-5 gap-1.5 [container-type:inline-size]"
+          >
+            {DEMO.map(({ letter, state }, i) => (
+              <Tile key={i} letter={letter} state={state} />
             ))}
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight">Wordplay</h1>

@@ -8,8 +8,12 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * from a static export), dynamic segments are prebuilt once as `_` and the host rewrites
  * to them (out/_redirects), and there is no server, proxy or image optimizer.
  */
+// `page.dev.tsx` routes (component showcases under /dev) exist only outside production.
+const production = process.env.NEXT_PUBLIC_DEPLOY_ENV === 'production';
+
 const config: NextConfig = {
   output: 'export',
+  pageExtensions: production ? ['tsx', 'ts'] : ['dev.tsx', 'tsx', 'ts'],
   reactStrictMode: true,
   // MiniPay PRD §5 / LOOPHOLES L12: never publish browser source maps.
   productionBrowserSourceMaps: false,

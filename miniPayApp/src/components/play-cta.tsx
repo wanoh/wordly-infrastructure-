@@ -1,5 +1,6 @@
 'use client';
 
+import { buttonClasses } from '@wordplay/ui';
 import Link from 'next/link';
 import { track } from '../analytics/track';
 
@@ -11,7 +12,7 @@ export function PlayCta({ label }: { label: string }) {
       onClick={() => {
         track({ name: 'play_cta_tapped', props: {} });
       }}
-      className="inline-flex min-h-touch w-full items-center justify-center rounded-control bg-brand px-6 text-lg font-semibold text-on-brand hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className={buttonClasses({ block: true, className: 'text-lg' })}
     >
       {label}
     </Link>
