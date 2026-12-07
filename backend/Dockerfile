@@ -15,12 +15,15 @@ COPY backend/package.json backend/
 COPY shared/config/package.json shared/config/
 COPY shared/schemas/package.json shared/schemas/
 COPY shared/game-engine/package.json shared/game-engine/
+# Dev-only for backend (contract test); never reaches the runtime image.
+COPY shared/api-client/package.json shared/api-client/
 # .npmrc keeps ignore-scripts=true; the lockfile must match exactly.
 RUN pnpm install --frozen-lockfile --filter "backend..."
 
 COPY shared/config shared/config
 COPY shared/schemas shared/schemas
 COPY shared/game-engine shared/game-engine
+COPY shared/api-client shared/api-client
 COPY backend backend
 # Build workspace dependencies first, then the backend (topological order).
 RUN pnpm --filter "backend..." run build
