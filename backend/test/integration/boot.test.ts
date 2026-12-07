@@ -14,6 +14,7 @@ import {
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
 import { uuidv7 } from '../../src/lib/uuid.ts';
+import { SessionService } from '../../src/modules/identity/session.service.ts';
 import { testEnv } from '../helpers/env.ts';
 
 const config = loadConfig(
@@ -55,6 +56,12 @@ describe('app against real Postgres + Redis', () => {
       config,
       logger: pino({ level: 'silent' }),
       readiness: { database: () => pool.query('select 1'), redis: () => redis.ping() },
+      sessions: new SessionService({
+        db,
+        secret: config.SESSION_SECRET,
+        ttlSeconds: 60,
+        touchSeconds: 0,
+      }),
     });
     const res = await request(app).get('/health/ready');
     expect(res.status).toBe(200);

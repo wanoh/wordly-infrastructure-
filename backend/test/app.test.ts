@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createApp } from '../src/app.ts';
 import { AppError, ERROR_STATUS, errorHandler, notFoundHandler } from '../src/http/errors.ts';
 import { requestContext } from '../src/http/request-context.ts';
+import type { SessionAuthenticator } from '../src/modules/identity/session.service.ts';
 
 const logger = pino({ level: 'silent' });
 const errorOf = (res: { body: unknown }) => ErrorEnvelope.parse(res.body).error;
@@ -18,10 +19,22 @@ const config = {
   DEPLOY_ENV: 'local' as const,
   APP_VERSION: 'abc1234',
   ALLOWED_ORIGINS: ['http://localhost:3000'],
+  COOKIE_DOMAIN: 'localhost',
+};
+/** No session is ever valid: session behaviour is covered against Postgres (integration). */
+const noSessions: SessionAuthenticator = {
+  authenticate: () => Promise.resolve(null),
+  revoke: () => Promise.resolve(),
+  csrfTokenFor: () => 'unused',
 };
 type DeployEnv = 'local' | 'staging' | 'production';
 const app = (readiness = { database: ok, redis: ok }, deployEnv: DeployEnv = 'local') =>
-  createApp({ config: { ...config, DEPLOY_ENV: deployEnv }, logger, readiness });
+  createApp({
+    config: { ...config, DEPLOY_ENV: deployEnv },
+    logger,
+    readiness,
+    sessions: noSessions,
+  });
 
 describe('health', () => {
   it('live → 200, not cacheable', async () => {
@@ -187,7 +200,12 @@ describe('openapi', () => {
       .object({ openapi: z.string(), paths: z.record(z.string(), z.unknown()) })
       .parse(res.body);
     expect(doc.openapi).toBe('3.1.0');
-    expect(Object.keys(doc.paths)).toEqual(['/health/live', '/health/ready']);
+    expect(Object.keys(doc.paths)).toEqual([
+      '/health/live',
+      '/health/ready',
+      '/v1/auth/session',
+      '/v1/auth/logout',
+    ]);
   });
 
   it('served on staging', async () => {
@@ -198,5 +216,47 @@ describe('openapi', () => {
   it('not served in production', async () => {
     const res = await request(app(undefined, 'production')).get('/v1/openapi.json');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('origin check and auth gate', () => {
+  it('refuses state-changing /v1 requests without an Origin header', async () => {
+    const res = await request(app()).post('/v1/anything').send({});
+    expect(res.status).toBe(403);
+    expect(errorOf(res).code).toBe('FORBIDDEN');
+  });
+
+  it('refuses state-changing /v1 requests from other origins', async () => {
+    const res = await request(app()).post('/v1/anything').set('Origin', 'https://evil.example');
+    expect(res.status).toBe(403);
+  });
+
+  it('lets allowed origins through to routing', async () => {
+    const res = await request(app()).post('/v1/anything').set('Origin', 'http://localhost:3000');
+    expect(res.status).toBe(404);
+  });
+
+  it('does not require an Origin on safe methods', async () => {
+    const res = await request(app()).get('/v1/anything');
+    expect(res.status).toBe(404);
+  });
+
+  it('GET /v1/auth/session without a session → 401 UNAUTHENTICATED', async () => {
+    const res = await request(app()).get('/v1/auth/session');
+    expect(res.status).toBe(401);
+    expect(errorOf(res).code).toBe('UNAUTHENTICATED');
+  });
+
+  it('an invalid session cookie is cleared', async () => {
+    const res = await request(app()).get('/v1/auth/session').set('Cookie', 'wp_session=garbage');
+    expect(res.status).toBe(401);
+    const cleared = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+    expect(cleared.some((c) => c.startsWith('wp_session=;'))).toBe(true);
+    expect(cleared.some((c) => c.startsWith('wp_csrf=;'))).toBe(true);
+  });
+
+  it('POST /v1/auth/logout without a session → 401', async () => {
+    const res = await request(app()).post('/v1/auth/logout').set('Origin', 'http://localhost:3000');
+    expect(res.status).toBe(401);
   });
 });
