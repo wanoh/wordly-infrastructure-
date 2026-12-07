@@ -25,3 +25,6 @@ smartContracts/ignition/deployments/chain-31337/
 .DS_Store
 *.log
 .idea/
+
+# next.js (generated, points into .next/)
+next-env.d.ts

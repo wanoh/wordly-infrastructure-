@@ -1,0 +1,12 @@
+// Build-time public configuration. Declared so `process.env.NEXT_PUBLIC_*` keeps dot access
+// (Next inlines only that form into client bundles).
+declare namespace NodeJS {
+  interface ProcessEnv {
+    readonly NEXT_PUBLIC_DEPLOY_ENV?: string;
+    readonly NEXT_PUBLIC_API_ORIGIN?: string;
+    readonly NEXT_PUBLIC_CHAIN_ID?: string;
+    readonly NEXT_PUBLIC_WEBAPP_URL?: string;
+    readonly NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL?: string;
+    readonly NEXT_PUBLIC_OPERATOR_NAME?: string;
+  }
+}

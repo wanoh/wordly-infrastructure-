@@ -1,0 +1,74 @@
+import { z } from 'zod';
+
+const origin = z.url().refine((value) => new URL(value).origin === value, {
+  error: 'must be a bare origin like https://api.example.com (no path or trailing slash)',
+});
+const httpsUrl = z.url({ protocol: /^https$/u });
+
+/**
+ * Public, build-time configuration (CLAUDE.md rule 7: nothing commercial or environment-
+ * specific is hardcoded). Everything here ends up in the shipped HTML/JS, so it must never
+ * hold a secret. Validated when pages prerender, so a bad value fails the build.
+ */
+export const PublicEnvSchema = z
+  .object({
+    NEXT_PUBLIC_DEPLOY_ENV: z.enum(['local', 'staging', 'production']).default('local'),
+    /** Backend origin (CORS + cookies); also the CSP `connect-src`. */
+    NEXT_PUBLIC_API_ORIGIN: origin,
+    /** 42220 Celo mainnet or 11142220 Celo Sepolia (CLAUDE.md rule 10). */
+    NEXT_PUBLIC_CHAIN_ID: z.enum(['42220', '11142220']).transform(Number),
+    /** WebApp, offered on /unsupported to visitors outside MiniPay. */
+    NEXT_PUBLIC_WEBAPP_URL: httpsUrl,
+    /** Where to get MiniPay (store / landing page), offered on /unsupported. */
+    NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: httpsUrl,
+    /** The operating entity shown in the footer (MiniPay PRD §1.12: "not MiniPay"). */
+    NEXT_PUBLIC_OPERATOR_NAME: z.string().trim().min(1).max(80),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NEXT_PUBLIC_DEPLOY_ENV === 'local') return;
+    const url = new URL(env.NEXT_PUBLIC_API_ORIGIN);
+    if (url.protocol !== 'https:' || url.hostname === 'localhost') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NEXT_PUBLIC_API_ORIGIN'],
+        message: 'must be https (not localhost) outside local builds',
+      });
+    }
+    if (env.NEXT_PUBLIC_DEPLOY_ENV === 'production' && env.NEXT_PUBLIC_CHAIN_ID !== 42220) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NEXT_PUBLIC_CHAIN_ID'],
+        message: 'production must use Celo mainnet (42220)',
+      });
+    }
+  });
+
+export type PublicEnv = z.output<typeof PublicEnvSchema>;
+
+export function parsePublicEnv(env: Readonly<Record<string, string | undefined>>): PublicEnv {
+  const result = PublicEnvSchema.safeParse(env);
+  if (result.success) return result.data;
+  const lines = result.error.issues.map(
+    (issue) => `  - ${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`,
+  );
+  throw new Error(`Invalid miniPayApp configuration:\n${lines.join('\n')}`);
+}
+
+let cached: PublicEnv | undefined;
+
+/**
+ * Server components only (pages are prerendered at build time). Client code reads the
+ * few values it needs through explicit `process.env.NEXT_PUBLIC_*` references instead, so
+ * zod stays out of the browser bundle.
+ */
+export function publicEnv(): PublicEnv {
+  cached ??= parsePublicEnv({
+    NEXT_PUBLIC_DEPLOY_ENV: process.env.NEXT_PUBLIC_DEPLOY_ENV,
+    NEXT_PUBLIC_API_ORIGIN: process.env.NEXT_PUBLIC_API_ORIGIN,
+    NEXT_PUBLIC_CHAIN_ID: process.env.NEXT_PUBLIC_CHAIN_ID,
+    NEXT_PUBLIC_WEBAPP_URL: process.env.NEXT_PUBLIC_WEBAPP_URL,
+    NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: process.env.NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL,
+    NEXT_PUBLIC_OPERATOR_NAME: process.env.NEXT_PUBLIC_OPERATOR_NAME,
+  });
+  return cached;
+}
