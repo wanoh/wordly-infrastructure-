@@ -31,6 +31,8 @@ export interface AuthControls {
   retry(): void;
   confirmProof(): void;
   reauthenticate(): void;
+  /** Revoke the session on the server, then show the signed-out screen. */
+  signOut(): Promise<void>;
 }
 
 let controls: AuthControls | undefined;

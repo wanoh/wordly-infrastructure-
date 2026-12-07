@@ -371,3 +371,47 @@ describe('account and chain changes', () => {
     expect(flow.state.status).toBe('authenticated');
   });
 });
+
+describe('sign out', () => {
+  it('stops watching, drops the session and stays signed out until asked', async () => {
+    const unwatch = vi.fn();
+    let late: ((a: Account | null) => void) | undefined;
+    const { flow, api } = setup({
+      wallet: {
+        watch: (cb) => {
+          late = cb;
+          return unwatch;
+        },
+      },
+    });
+    await flow.start();
+    flow.signOut();
+    expect(flow.state).toEqual({ status: 'signed_out' });
+    expect(unwatch).toHaveBeenCalledTimes(1);
+    expect(api.forgetSession).toHaveBeenCalledTimes(1);
+    late?.(OTHER); // an event already queued before unwatch must not sign anyone in
+    expect(api.session).toHaveBeenCalledTimes(1);
+    await flow.retry();
+    expect(flow.state.status).toBe('authenticated');
+    expect(api.session).toHaveBeenCalledTimes(2);
+  });
+
+  it('a sign-in still in flight does not overwrite signed_out', async () => {
+    let resolve: (v: { player: typeof PLAYER; isNewPlayer: boolean }) => void = () => undefined;
+    const session = vi.fn<AuthApi['session']>(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    const { flow } = setup({ api: { session } });
+    const started = flow.start();
+    await vi.waitFor(() => {
+      expect(session).toHaveBeenCalled();
+    });
+    flow.signOut();
+    resolve({ player: PLAYER, isNewPlayer: false });
+    await started;
+    expect(flow.state.status).toBe('signed_out');
+  });
+});

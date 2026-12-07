@@ -8,6 +8,7 @@ import type { PlayerSummary } from '@wordplay/schemas';
  *   authenticating → proof_required → proof_sending → proof_confirming → authenticated
  *                  → error (retry)
  *   connected + wrong chain → network_mismatch
+ *   authenticated → signed_out (settings) → detecting (the player chose to sign in again)
  *
  * This module holds types only (it ships in every page's bundle; wallet code does not).
  */
@@ -47,7 +48,8 @@ export type AuthState =
   | ({ status: 'proof_required'; failure?: ProofFailure } & Account)
   | ({ status: 'proof_sending' } & Account)
   | ({ status: 'proof_confirming'; txHash: `0x${string}` } & Account)
-  | { status: 'error'; kind: AuthErrorKind; retryAfterSeconds?: number };
+  | { status: 'error'; kind: AuthErrorKind; retryAfterSeconds?: number }
+  | { status: 'signed_out' };
 
 export type AuthStatus = AuthState['status'];
 

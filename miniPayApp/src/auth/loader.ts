@@ -28,4 +28,7 @@ export const authActions = {
   confirmProof: (): void => {
     getAuthControls()?.confirmProof();
   },
+  signOut: async (): Promise<void> => {
+    await getAuthControls()?.signOut();
+  },
 };
