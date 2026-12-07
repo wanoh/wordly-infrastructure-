@@ -2,7 +2,8 @@
 
 import { Button } from '@wordplay/ui';
 import { useEffect } from 'react';
-import messages from '../../messages/en.json';
+// Only the `errors` namespace: boundaries are client code on every page.
+import errorMessages from '../../messages/en.errors.json';
 import { track } from '../analytics/track';
 
 /**
@@ -16,7 +17,7 @@ export default function RouteError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const t = messages.errors;
+  const t = errorMessages;
   useEffect(() => {
     const digest = error.digest?.slice(0, 64).replace(/[^A-Za-z0-9_-]/gu, '');
     track({
