@@ -2,6 +2,9 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  Avatar,
+  avatarInitial,
+  avatarTone,
   Board,
   Button,
   Countdown,
@@ -23,6 +26,29 @@ const guesses = [
   { guess: 'CRANE', feedback: parseFeedbackWire('CPAAA') },
   { guess: 'CLOUD', feedback: parseFeedbackWire('CCCCC') },
 ];
+
+describe('Avatar', () => {
+  it('shows the first letter or number, or ? before a nickname exists', () => {
+    expect(avatarInitial('zoé')).toBe('Z');
+    expect(avatarInitial('  _42')).toBe('4');
+    expect(avatarInitial(null)).toBe('?');
+    expect(avatarInitial('__')).toBe('?');
+  });
+
+  it('keeps a stable colour per seed', () => {
+    expect(avatarTone('abc123')).toBe(avatarTone('abc123'));
+    const tones = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(avatarTone));
+    expect(tones.size).toBeGreaterThan(1);
+  });
+
+  it('is decorative unless labelled', () => {
+    expect(html(<Avatar name="Wanjiru" seed="h1" />)).toContain('aria-hidden="true"');
+    const labelled = html(<Avatar name="Wanjiru" seed="h1" label="Wanjiru" />);
+    expect(labelled).toContain('role="img"');
+    expect(labelled).toContain('aria-label="Wanjiru"');
+    expect(labelled).toContain('>W</span>');
+  });
+});
 
 describe('Board', () => {
   const out = html(
@@ -205,6 +231,7 @@ describe('CSP compatibility', () => {
         </Sheet>
         <Button loading>b</Button>
         <VisuallyHidden>hidden</VisuallyHidden>
+        <Avatar name="a" seed="s" size="lg" />
       </ToastProvider>,
     );
     expect(all).not.toMatch(/\sstyle="/u);
