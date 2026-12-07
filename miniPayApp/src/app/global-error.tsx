@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect } from 'react';
-import messages from '../../messages/en.json';
+// Only the `errors` namespace: boundaries are client code on every page.
+import errorMessages from '../../messages/en.errors.json';
 import { track } from '../analytics/track';
 import './globals.css';
 
 /** Last-resort boundary (replaces the root layout, so no i18n provider is available). */
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
-  const t = messages.errors;
+  const t = errorMessages;
   useEffect(() => {
     track({ name: 'client_error', props: { kind: 'render' } });
   }, [error]);

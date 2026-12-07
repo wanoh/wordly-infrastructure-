@@ -186,6 +186,16 @@ export class AuthFlow {
     await this.#signIn({ address: s.address, chainId: s.chainId }, run);
   }
 
+  /**
+   * The player signed out (the caller has already revoked the session). Wallet changes are
+   * ignored until `start()`/`retry()`, so the app does not sign straight back in.
+   */
+  signOut(): void {
+    this.stop();
+    this.#api.forgetSession();
+    this.#update({ status: 'signed_out' });
+  }
+
   stop(): void {
     this.#run++;
     this.#unwatch?.();
@@ -194,6 +204,7 @@ export class AuthFlow {
 
   #onWalletChange(next: Account | null): void {
     const s = this.#state;
+    if (s.status === 'signed_out') return;
     if (next === null) {
       void this.start();
       return;

@@ -97,6 +97,12 @@ export function startAuth(): void {
     retry: () => void current.retry(),
     confirmProof: () => void current.confirmProof(),
     reauthenticate: () => void current.reauthenticate(),
+    signOut: async () => {
+      // Best effort: if the request fails the cookie session simply expires; the player is
+      // signed out on this device either way.
+      await client.logout().catch(() => undefined);
+      current.signOut();
+    },
   });
   setUnauthenticatedHandler(() => {
     if (current.state.status === 'authenticated') void current.reauthenticate();

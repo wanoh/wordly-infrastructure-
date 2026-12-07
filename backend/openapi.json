@@ -378,6 +378,23 @@
           "status"
         ]
       },
+      "ProfileOptions": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "languages"
+        ]
+      },
       "ProfileView": {
         "type": "object",
         "properties": {
@@ -1631,6 +1648,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/profile/options": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Choices the profile form offers (languages)",
+        "responses": {
+          "200": {
+            "description": "Profile options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOptions"
                 }
               }
             }

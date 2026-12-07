@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { AuthBoot } from '../auth/boot';
 import { ErrorReporter } from '../components/error-reporter';
 import { publicEnv } from '../config/public-env';
+import { PALETTE_BOOT_SCRIPT } from '../settings/palette';
 import './globals.css';
 
 // One self-hosted variable font, swap, latin subset (MiniPay PRD §9). Downloaded at build
@@ -32,7 +33,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   publicEnv(); // fail the build on invalid configuration
   const locale = await getLocale();
   return (
-    <html lang={locale} className={font.variable}>
+    // The palette script may set data-palette on <html> before React hydrates.
+    <html lang={locale} className={font.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PALETTE_BOOT_SCRIPT }} />
+      </head>
       <body>
         {/*
           No NextIntlClientProvider: it would put the ICU formatter (~12 KB gzipped) in every

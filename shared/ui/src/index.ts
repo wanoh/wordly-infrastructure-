@@ -1,3 +1,4 @@
+export { Avatar, avatarInitial, avatarTone, type AvatarProps } from './components/avatar.js';
 export { Board, BOARD_LABELS_EN, type BoardLabels, type BoardProps } from './components/board.js';
 export {
   Button,

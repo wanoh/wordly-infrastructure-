@@ -1,0 +1,8 @@
+{
+  "title": "Something went wrong",
+  "body": "Please try again. If it keeps happening, contact support.",
+  "retry": "Try again",
+  "notFoundTitle": "Page not found",
+  "notFoundBody": "That page doesn't exist.",
+  "home": "Back to start"
+}

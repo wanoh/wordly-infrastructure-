@@ -51,14 +51,6 @@
     "support": "Support",
     "operator": "Wordplay is operated by {operator}, not by MiniPay."
   },
-  "errors": {
-    "title": "Something went wrong",
-    "body": "Please try again. If it keeps happening, contact support.",
-    "retry": "Try again",
-    "notFoundTitle": "Page not found",
-    "notFoundBody": "That page doesn't exist.",
-    "home": "Back to start"
-  },
   "auth": {
     "connecting": "Connecting to your wallet…",
     "retry": "Try again",
@@ -88,6 +80,85 @@
       "rate_limited": "Too many attempts. Please wait a moment and try again.",
       "account_inactive": "This account isn't active. Please contact support.",
       "unknown": "Something went wrong."
+    },
+    "signedOutTitle": "You're signed out",
+    "signedOutBody": "Sign in again with your MiniPay wallet to keep playing.",
+    "signIn": "Sign in again"
+  },
+  "onboarding": {
+    "consentTitle": "Welcome to Wordplay",
+    "consentBody": "Before you play, please read our Terms of Service and Privacy Policy.",
+    "consentUpdated": "We've updated our Terms of Service or Privacy Policy. Please read them and agree to keep playing.",
+    "readTerms": "Read the Terms of Service",
+    "readPrivacy": "Read the Privacy Policy",
+    "agree": "I agree, continue",
+    "profileTitle": "Choose a nickname",
+    "profileBody": "This is how other players see you. You can change it later in Settings.",
+    "finish": "Start playing",
+    "loading": "Loading…",
+    "loadError": "We couldn't load your profile.",
+    "retry": "Try again"
+  },
+  "profileForm": {
+    "nickname": "Nickname",
+    "nicknameHint": "{min}–{max} characters. Letters, numbers, spaces and _ . - are fine.",
+    "bio": "About you (optional)",
+    "bioHint": "No links, emails or phone numbers.",
+    "bioCount": "{count}/{max}",
+    "avatar": "Avatar",
+    "avatarHint": "More avatars will be available in the shop.",
+    "language": "Language",
+    "visibility": "Who can see your profile",
+    "public": "Everyone",
+    "publicHint": "Anyone with your profile link can see your nickname, avatar and bio.",
+    "private": "Only you",
+    "privateHint": "Other players see only your nickname and avatar, in games.",
+    "save": "Save changes",
+    "saved": "Saved.",
+    "errors": {
+      "too_short": "Use at least {min} characters.",
+      "too_long": "Use at most {max} characters.",
+      "invalid_characters": "Use only letters, numbers, spaces, _ . or -.",
+      "mixed_scripts": "Use letters from one alphabet only.",
+      "blocked": "That nickname isn't allowed. Please choose another.",
+      "taken": "That nickname is taken. Please choose another.",
+      "contains_url": "Links aren't allowed.",
+      "contains_email": "Email addresses aren't allowed.",
+      "contains_phone": "Phone numbers aren't allowed.",
+      "unknown_country": "That choice isn't available.",
+      "unsupported_language": "That language isn't available."
+    },
+    "formErrors": {
+      "rate_limited": "Too many changes. Please wait a minute and try again.",
+      "maintenance": "Wordplay is under maintenance. Please try again soon.",
+      "offline": "Can't reach Wordplay right now. Check your connection.",
+      "unknown": "Something went wrong. Please try again."
     }
+  },
+  "settings": {
+    "profile": "Profile",
+    "viewProfile": "View your profile",
+    "display": "Display",
+    "contrast": "Colour-blind palette",
+    "contrastHint": "Shows correct letters in orange and misplaced letters in blue. Tiles always carry marks too.",
+    "account": "Account",
+    "playerId": "Player ID",
+    "signOut": "Sign out",
+    "signOutHint": "You can sign in again any time with your MiniPay wallet.",
+    "loadError": "We couldn't load your settings.",
+    "retry": "Try again",
+    "loading": "Loading…"
+  },
+  "profile": {
+    "playerId": "Player ID: {handle}",
+    "public": "Public profile",
+    "private": "Private profile",
+    "edit": "Edit profile",
+    "noBio": "No bio yet.",
+    "notFound": "We couldn't find that player.",
+    "loadError": "We couldn't load this profile.",
+    "retry": "Try again",
+    "yours": "This is you. Go to your profile",
+    "loading": "Loading…"
   }
 }

@@ -1,9 +1,12 @@
 'use client';
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Button } from '@wordplay/ui';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import type messages from '../../messages/en.json';
+import { useProfile } from '../data/profile';
+import { queryClient } from '../data/query';
 import { authActions } from './loader';
 import type { AuthState } from './state';
 import { useAuthState } from './store';
@@ -72,6 +75,13 @@ export function AuthScreen({ state, labels }: { state: AuthState; labels: AuthLa
           </p>
         </Panel>
       );
+    case 'signed_out':
+      return (
+        <Panel title={labels.signedOutTitle}>
+          <p>{labels.signedOutBody}</p>
+          <Button onClick={authActions.retry}>{labels.signIn}</Button>
+        </Panel>
+      );
     case 'error':
       return (
         <Panel>
@@ -89,24 +99,42 @@ export function AuthScreen({ state, labels }: { state: AuthState; labels: AuthLa
   }
 }
 
+const ONBOARDING = '/onboarding';
+
 /**
  * Gate for authenticated routes (MiniPay PRD §4). Outside a wallet → /unsupported; signed
- * in without a nickname → /onboarding; otherwise renders the page once authenticated.
+ * in but not onboarded (no nickname, or Terms/Privacy not accepted in their current
+ * version) → /onboarding; otherwise renders the page once authenticated.
  */
 export function RequireAuth({ labels, children }: { labels: AuthLabels; children: ReactNode }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Gate labels={labels}>{children}</Gate>
+    </QueryClientProvider>
+  );
+}
+
+function Gate({ labels, children }: { labels: AuthLabels; children: ReactNode }) {
   const state = useAuthState();
   const router = useRouter();
   const pathname = usePathname();
+  const authenticated = state.status === 'authenticated';
+  const onOnboarding = pathname === ONBOARDING;
+  // The onboarding page loads the profile itself; elsewhere one cached request decides.
+  const profile = useProfile({ enabled: authenticated && !onOnboarding });
   const needsOnboarding =
-    state.status === 'authenticated' &&
-    state.player.nickname === null &&
-    pathname !== '/onboarding';
+    authenticated &&
+    !onOnboarding &&
+    (state.player.nickname === null || profile.data?.onboarded === false);
+  // If the profile can't load, show the page anyway: it reports its own errors.
+  const decided = onOnboarding || profile.data !== undefined || profile.isError;
 
   useEffect(() => {
     if (state.status === 'unsupported') router.replace('/unsupported');
-    else if (needsOnboarding) router.replace('/onboarding');
+    else if (needsOnboarding) router.replace(ONBOARDING);
   }, [state.status, needsOnboarding, router]);
 
-  if (state.status === 'authenticated' && !needsOnboarding) return <>{children}</>;
+  if (authenticated && !needsOnboarding && decided) return <>{children}</>;
+  // Signed in but the onboarding check is pending: the default spinner.
   return <AuthScreen state={state} labels={labels} />;
 }

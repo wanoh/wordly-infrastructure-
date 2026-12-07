@@ -9,6 +9,51 @@ export type Visibility = z.output<typeof Visibility>;
 export const MODERATION_STATUSES = ['ok', 'pending', 'hidden'] as const;
 export const ModerationStatus = z.enum(MODERATION_STATUSES);
 
+// ---------------------------------------------------------------------------
+// Field rules shared by clients (live form validation) and the server (Backend PRD §5.2).
+// The server additionally applies the blocklist, look-alike folding and uniqueness.
+// ---------------------------------------------------------------------------
+
+export const NICKNAME_MIN = 3;
+export const NICKNAME_MAX = 20;
+export const BIO_MAX = 160;
+
+/** PRD §5.2 charset: letters, numbers, `_`, space, `.`, `-`. Marks (\p{M}) are excluded. */
+const NICKNAME_ALLOWED = /^[\p{L}\p{N}_ .-]+$/u;
+const HAS_ALNUM = /[\p{L}\p{N}]/u;
+
+/** Display form: NFKC, trimmed, inner whitespace runs collapsed to one space. */
+export function normalizeNickname(input: string): string {
+  return input.normalize('NFKC').trim().replace(/ {2,}/gu, ' ');
+}
+
+export type NicknameFormatIssue = 'too_short' | 'too_long' | 'invalid_characters';
+
+/**
+ * Length and charset checks on a nickname, in the order the server reports them. Returns
+ * `null` when the format is fine; the server may still refuse it (script mixing, blocklist,
+ * taken).
+ */
+export function nicknameFormatIssue(input: string): NicknameFormatIssue | null {
+  const nickname = normalizeNickname(input);
+  const length = Array.from(nickname).length;
+  if (length === 0) return 'too_short';
+  const allowed = NICKNAME_ALLOWED.test(nickname);
+  if (!allowed || !HAS_ALNUM.test(nickname)) {
+    return length < NICKNAME_MIN && allowed ? 'too_short' : 'invalid_characters';
+  }
+  if (length < NICKNAME_MIN) return 'too_short';
+  if (length > NICKNAME_MAX) return 'too_long';
+  return null;
+}
+
+/** `GET /v1/profile/options`: choices the profile form offers, from server config. */
+export const ProfileOptions = z.object({
+  /** Profile languages (primary subtags, e.g. `en`, `sw`), `SUPPORTED_LANGUAGES`. */
+  languages: z.array(z.string().min(2).max(35)).min(1),
+});
+export type ProfileOptions = z.output<typeof ProfileOptions>;
+
 /** The signed-in player's own profile (`GET/PATCH /v1/profile`). */
 export const ProfileView = z.object({
   handle: z.string().min(1),

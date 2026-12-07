@@ -3,6 +3,7 @@ import {
   AuthSessionResponse,
   ConsentsView,
   ErrorEnvelope,
+  ProfileOptions,
   ProfileView,
   PublicProfileView,
 } from '@wordplay/schemas';
@@ -94,6 +95,17 @@ const write = (p: Player, method: 'post' | 'patch' | 'delete', path: string, bod
 };
 const patch = (p: Player, body: object) => write(p, 'patch', '/v1/profile', body);
 const uniqueNick = () => `Nick${randomBytes(4).toString('hex')}`.replace(/\d/g, 'x');
+
+describe('GET /v1/profile/options', () => {
+  it('is public and lists the configured languages', async () => {
+    const res = await request(app).get('/v1/profile/options');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
+    const options = ProfileOptions.parse(res.body);
+    expect(options.languages).toContain('en');
+    expect(options.languages.every((l) => l === l.toLowerCase())).toBe(true);
+  });
+});
 
 describe('GET /v1/profile', () => {
   it('new player: stub profile, private, not onboarded', async () => {

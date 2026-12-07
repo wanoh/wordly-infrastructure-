@@ -1,5 +1,6 @@
 import type {
   ProfileFieldError,
+  ProfileOptions,
   ProfileView,
   PublicProfileView,
   UpdateProfileRequest,
@@ -46,6 +47,11 @@ export class ProfileService {
     this.#languages = new Set(options.supportedLanguages);
     this.#required = options.requiredConsents;
     this.#now = options.now ?? (() => new Date());
+  }
+
+  /** Choices the profile form offers (`GET /v1/profile/options`). */
+  options(): ProfileOptions {
+    return { languages: [...this.#languages] };
   }
 
   async getOwn(playerId: string): Promise<ProfileView> {

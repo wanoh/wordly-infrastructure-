@@ -13,6 +13,7 @@ import {
   GuessResponse,
   HealthLiveResponse,
   MiniPaySessionRequest,
+  ProfileOptions,
   ProfileView,
   ProofChallengeRequest,
   ProofChallengeResponse,
@@ -122,6 +123,13 @@ export const ENDPOINTS = {
   }),
 
   // Profile, consents, reports (Backend PRD §5.2).
+  getProfileOptions: endpoint({
+    method: 'GET',
+    path: '/v1/profile/options',
+    response: ProfileOptions,
+    auth: false,
+    retrySafe: true,
+  }),
   getProfile: endpoint({
     method: 'GET',
     path: '/v1/profile',

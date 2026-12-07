@@ -210,6 +210,7 @@ describe('openapi', () => {
       '/v1/auth/minipay/proof/challenge',
       '/v1/auth/minipay/proof/complete',
       '/v1/auth/minipay/proof/{challengeId}',
+      '/v1/profile/options',
       '/v1/profile',
       '/v1/players/{handle}',
       '/v1/me/consents',
