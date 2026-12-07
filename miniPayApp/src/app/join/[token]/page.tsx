@@ -4,6 +4,6 @@ import { placeholderParams, stubPage } from '../../../components/stub-page';
 export const dynamicParams = false;
 export const generateStaticParams = placeholderParams('token');
 
-const stub = stubPage('joinInvite');
+const stub = stubPage('joinInvite', { auth: true });
 export const generateMetadata = stub.generateMetadata;
 export default stub.Page;

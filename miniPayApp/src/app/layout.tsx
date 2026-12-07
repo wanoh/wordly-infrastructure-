@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import { AuthBoot } from '../auth/boot';
 import { ErrorReporter } from '../components/error-reporter';
 import { publicEnv } from '../config/public-env';
 import './globals.css';
@@ -38,6 +39,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           page's bundle. Server components translate; client components get strings as props.
         */}
         <ErrorReporter />
+        {/* Wallet auto-connect starts after first paint on every page (MINI-003). */}
+        <AuthBoot />
         {children}
       </body>
     </html>

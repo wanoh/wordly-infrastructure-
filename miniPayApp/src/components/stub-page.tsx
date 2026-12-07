@@ -8,10 +8,14 @@ import { RouteStub } from './route-stub';
 type PageKey = keyof (typeof messages)['pages'];
 
 /** Page + metadata for a route stub, titled from `messages.pages`. */
-export function stubPage(key: PageKey, extra?: ReactNode) {
+export function stubPage(key: PageKey, options: { auth?: boolean; extra?: ReactNode } = {}) {
   async function Page() {
     const t = await getTranslations('pages');
-    return <RouteStub title={t(key)}>{extra}</RouteStub>;
+    return (
+      <RouteStub title={t(key)} auth={options.auth ?? false}>
+        {options.extra}
+      </RouteStub>
+    );
   }
   async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations('pages');

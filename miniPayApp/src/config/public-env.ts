@@ -23,6 +23,19 @@ export const PublicEnvSchema = z
     NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: httpsUrl,
     /** The operating entity shown in the footer (MiniPay PRD §1.12: "not MiniPay"). */
     NEXT_PUBLIC_OPERATOR_NAME: z.string().trim().min(1).max(80),
+    /**
+     * Accept injected wallets other than MiniPay (desktop testing with a browser wallet).
+     * Never in production: the app targets MiniPay only (MINI-001).
+     */
+    NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: z.enum(['true', 'false']).default('false'),
+    /**
+     * Optional feeCurrency hint for the WalletProof transaction (a stablecoin or its fee
+     * adapter on NEXT_PUBLIC_CHAIN_ID). Unset: MiniPay picks the stablecoin the player holds.
+     */
+    NEXT_PUBLIC_PROOF_FEE_CURRENCY: z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{40}$/u, 'must be an address')
+      .optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NEXT_PUBLIC_DEPLOY_ENV === 'local') return;
@@ -32,6 +45,16 @@ export const PublicEnvSchema = z
         code: 'custom',
         path: ['NEXT_PUBLIC_API_ORIGIN'],
         message: 'must be https (not localhost) outside local builds',
+      });
+    }
+    if (
+      env.NEXT_PUBLIC_DEPLOY_ENV === 'production' &&
+      env.NEXT_PUBLIC_ALLOW_INJECTED_WALLETS === 'true'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NEXT_PUBLIC_ALLOW_INJECTED_WALLETS'],
+        message: 'must be false in production (MiniPay only)',
       });
     }
     if (env.NEXT_PUBLIC_DEPLOY_ENV === 'production' && env.NEXT_PUBLIC_CHAIN_ID !== 42220) {
@@ -69,6 +92,8 @@ export function publicEnv(): PublicEnv {
     NEXT_PUBLIC_WEBAPP_URL: process.env.NEXT_PUBLIC_WEBAPP_URL,
     NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: process.env.NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL,
     NEXT_PUBLIC_OPERATOR_NAME: process.env.NEXT_PUBLIC_OPERATOR_NAME,
+    NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: process.env.NEXT_PUBLIC_ALLOW_INJECTED_WALLETS,
+    NEXT_PUBLIC_PROOF_FEE_CURRENCY: process.env.NEXT_PUBLIC_PROOF_FEE_CURRENCY,
   });
   return cached;
 }

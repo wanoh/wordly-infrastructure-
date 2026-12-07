@@ -30,6 +30,16 @@ describe('parsePublicEnv', () => {
       },
       'must use Celo mainnet',
     ],
+    [
+      {
+        NEXT_PUBLIC_DEPLOY_ENV: 'production',
+        NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com',
+        NEXT_PUBLIC_CHAIN_ID: '42220',
+        NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: 'true',
+      },
+      'must be false in production',
+    ],
+    [{ NEXT_PUBLIC_PROOF_FEE_CURRENCY: '0x12' }, 'must be an address'],
   ])('rejects %o', (override, message) => {
     expect(() => parsePublicEnv({ ...base, ...override })).toThrow(message);
   });

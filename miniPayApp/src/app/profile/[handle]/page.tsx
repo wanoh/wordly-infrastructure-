@@ -5,6 +5,6 @@ import { placeholderParams, stubPage } from '../../../components/stub-page';
 export const dynamicParams = false;
 export const generateStaticParams = placeholderParams('handle');
 
-const stub = stubPage('publicProfile', <PathParam index={1} prefix="@" />);
+const stub = stubPage('publicProfile', { auth: true, extra: <PathParam index={1} prefix="@" /> });
 export const generateMetadata = stub.generateMetadata;
 export default stub.Page;

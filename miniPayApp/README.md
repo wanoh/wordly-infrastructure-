@@ -35,6 +35,12 @@ To see what is in a bundle, run `pnpm --filter miniPayApp exec next analyze`.
 
 They are `page.dev.tsx` files. `next.config.ts` treats that extension as a page only when `NEXT_PUBLIC_DEPLOY_ENV` is not `production`, so production builds don't contain them at all.
 
+## Wallet and sign-in
+
+`src/auth/boot.tsx` loads the wallet runtime (`src/wallet/runtime.ts`, Wagmi + viem) after first paint. It auto-connects to `window.ethereum`, checks the chain, and calls `POST /v1/auth/minipay/session`. Pages under `RequireAuth` show the connecting, wrong-network, device-proof or error screens until the player is signed in. The state machine is `src/auth/flow.ts` (unit tests in `test/auth-flow.test.ts`).
+
+To try it in a desktop browser with an injected wallet (e.g. a test MetaMask on Celo Sepolia), set `NEXT_PUBLIC_ALLOW_INJECTED_WALLETS=true` in `.env.local`. This is refused in production builds. The device proof needs `WalletProof` deployed on the configured chain; until then the proof screen reports it as unavailable.
+
 ## Test inside MiniPay
 
 The app can't run in an Android emulator. You need a physical device:
@@ -48,7 +54,7 @@ The app can't run in an Android emulator. You need a physical device:
 
 ## Rules that apply here
 
-- **Wallet:** no "Connect wallet" button and no message signing. Lint bans `signMessage`/`signTypedData`, ethers and other connectors. Wallet code loads only after first paint (M3-3), and the landing gate fails if it reaches the landing bundle.
+- **Wallet:** no "Connect wallet" button and no message signing. Lint bans `signMessage`/`signTypedData`, ethers and other connectors. Wallet code loads only after first paint, and the landing gate fails if it reaches the landing bundle.
 - **Server authority:** the client never computes outcomes. Answers and match state are never stored on the device, and there are no public source maps.
 - **Config:** everything environment-specific comes from `NEXT_PUBLIC_*` (validated at build).
 - **Dynamic routes:** pages read their parameter from the URL after hydration (`src/lib/path-segment.ts`), not from `params`.
