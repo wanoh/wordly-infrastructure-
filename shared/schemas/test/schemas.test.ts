@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   Address,
+  CreateGameSessionRequest,
+  GuessRequest,
   Bytes32,
   ChainId,
   DecimalString,
@@ -124,5 +126,27 @@ describe('envelopes', () => {
     });
     expect(Ack.parse({ ok: false, error: { code: 'SESSION_FINISHED' } }).ok).toBe(false);
     expect(Ack.safeParse({ ok: false, error: { code: 'NOPE' } }).success).toBe(false);
+  });
+});
+
+describe('sessions', () => {
+  it('only daily and practice can be started over REST; unknown keys are refused', () => {
+    expect(CreateGameSessionRequest.safeParse({ gameId: 'classic5', mode: 'daily' }).success).toBe(
+      true,
+    );
+    expect(CreateGameSessionRequest.safeParse({ gameId: 'classic5', mode: 'match' }).success).toBe(
+      false,
+    );
+    expect(
+      CreateGameSessionRequest.safeParse({ gameId: 'classic5', mode: 'practice', answer: 'X' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('a guess needs a UUID clientGuessId and bounded input', () => {
+    const clientGuessId = '0190f4a2-5d1e-7c3b-8a9f-0123456789ab';
+    expect(GuessRequest.safeParse({ guess: 'crane', clientGuessId }).success).toBe(true);
+    expect(GuessRequest.safeParse({ guess: 'crane', clientGuessId: 'x' }).success).toBe(false);
+    expect(GuessRequest.safeParse({ guess: 'a'.repeat(33), clientGuessId }).success).toBe(false);
   });
 });

@@ -66,3 +66,7 @@ export type TileFeedback = z.output<typeof TileFeedback>;
 /** Wire format: one of C|P|A per letter, e.g. "CPAAC" (Shared PRD §3). */
 export const FeedbackWire = z.string().regex(/^[CPA]+$/, 'Expected C/P/A per letter');
 export type FeedbackWire = z.output<typeof FeedbackWire>;
+
+/** Required on POSTs that create sessions, orders, spends and claims (Backend PRD §5). */
+export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
+export const IdempotencyKey = z.uuid();
