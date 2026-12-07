@@ -48,6 +48,7 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     logger,
     db,
     redis,
+    wordSets,
     readiness: {
       database: () => pool.query('select 1'),
       redis: () => redis.ping(),

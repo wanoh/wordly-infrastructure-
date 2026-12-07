@@ -217,6 +217,11 @@ describe('openapi', () => {
       '/v1/reports',
       '/v1/games',
       '/v1/challenges/today',
+      '/v1/sessions',
+      '/v1/sessions/active',
+      '/v1/sessions/{id}',
+      '/v1/sessions/{id}/guesses',
+      '/v1/stats/me',
     ]);
   });
 

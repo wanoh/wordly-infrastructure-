@@ -309,6 +309,7 @@ describe('HTTP: /v1/games and /v1/challenges/today', () => {
     logger: pino({ level: 'silent' }),
     db,
     redis,
+    wordSets: new WordSets(db),
     readiness: {},
     now: () => clock,
     rateLimiter: noLimits,

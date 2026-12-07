@@ -753,6 +753,405 @@
           "nextResetAt",
           "played"
         ]
+      },
+      "GameSessionView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{2,32}$/u"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "practice",
+              "match"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "minLength": 2
+          },
+          "puzzleDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "wordLength": {
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "won",
+              "lost",
+              "expired",
+              "abandoned"
+            ]
+          },
+          "guesses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attemptNo": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "guess": {
+                  "type": "string",
+                  "pattern": "^[A-Z]+$/u"
+                },
+                "feedback": {
+                  "type": "string",
+                  "pattern": "^[CPA]+$"
+                }
+              },
+              "required": [
+                "attemptNo",
+                "guess",
+                "feedback"
+              ]
+            }
+          },
+          "attemptsLeft": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answer": {
+            "type": "string",
+            "pattern": "^[A-Z]+$/u"
+          }
+        },
+        "required": [
+          "id",
+          "gameId",
+          "mode",
+          "language",
+          "wordLength",
+          "maxAttempts",
+          "status",
+          "guesses",
+          "attemptsLeft",
+          "startedAt"
+        ]
+      },
+      "CreateGameSessionRequest": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{2,32}$/u"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "practice"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8
+          }
+        },
+        "required": [
+          "gameId",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "ActiveGameSessionsResponse": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "gameId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{2,32}$/u"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "daily",
+                    "practice",
+                    "match"
+                  ]
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 2
+                },
+                "puzzleDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "wordLength": {
+                  "type": "integer"
+                },
+                "maxAttempts": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "won",
+                    "lost",
+                    "expired",
+                    "abandoned"
+                  ]
+                },
+                "guesses": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "attemptNo": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "guess": {
+                        "type": "string",
+                        "pattern": "^[A-Z]+$/u"
+                      },
+                      "feedback": {
+                        "type": "string",
+                        "pattern": "^[CPA]+$"
+                      }
+                    },
+                    "required": [
+                      "attemptNo",
+                      "guess",
+                      "feedback"
+                    ]
+                  }
+                },
+                "attemptsLeft": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "answer": {
+                  "type": "string",
+                  "pattern": "^[A-Z]+$/u"
+                }
+              },
+              "required": [
+                "id",
+                "gameId",
+                "mode",
+                "language",
+                "wordLength",
+                "maxAttempts",
+                "status",
+                "guesses",
+                "attemptsLeft",
+                "startedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sessions"
+        ]
+      },
+      "GuessResponse": {
+        "type": "object",
+        "properties": {
+          "attemptNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "feedback": {
+            "type": "string",
+            "pattern": "^[CPA]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "won",
+              "lost",
+              "expired",
+              "abandoned"
+            ]
+          },
+          "attemptsLeft": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "answer": {
+            "type": "string",
+            "pattern": "^[A-Z]+$/u"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "gameId": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{2,32}$/u"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "advanced"
+                ]
+              },
+              "played": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "won": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "currentStreak": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "maxStreak": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lastDailyDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "guessDistribution": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "gameId",
+              "level",
+              "played",
+              "won",
+              "currentStreak",
+              "maxStreak"
+            ]
+          }
+        },
+        "required": [
+          "attemptNo",
+          "feedback",
+          "status",
+          "attemptsLeft"
+        ]
+      },
+      "GuessRequest": {
+        "type": "object",
+        "properties": {
+          "guess": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "clientGuessId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "guess",
+          "clientGuessId"
+        ],
+        "additionalProperties": false
+      },
+      "StatsView": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{2,32}$/u"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "advanced"
+            ]
+          },
+          "played": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "won": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currentStreak": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxStreak": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastDailyDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "guessDistribution": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "gameId",
+          "level",
+          "played",
+          "won",
+          "currentStreak",
+          "maxStreak"
+        ]
       }
     },
     "parameters": {}
@@ -1683,6 +2082,416 @@
           },
           "503": {
             "description": "MAINTENANCE (no puzzle scheduled)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Start (or resume) a daily or practice session",
+        "description": "Daily: returns the existing session for today (200) or creates it (201). Practice: resumes the open practice puzzle (200) or uses one unit of the daily practice allowance (201). The answer is present only once the session has ended.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Same key + same body replays the first response"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGameSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSessionView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Session created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSessionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (incl. missing Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "LIMIT_REACHED (practice) or FORBIDDEN (CSRF/origin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (game or language)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MAINTENANCE (no puzzle available)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/active": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Active sessions to resume (never answers)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveGameSessionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "One of my sessions; answer only once it has ended",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameSessionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}/guesses": {
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Submit a guess",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "description": "A repeated clientGuessId returns the original result. NOT_IN_WORD_LIST, INVALID_GUESS_LENGTH and VALIDATION_FAILED do not use an attempt.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guess result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SESSION_FINISHED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NOT_IN_WORD_LIST or INVALID_GUESS_LENGTH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats/me": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "My daily statistics for a game",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{2,32}$/u"
+            },
+            "required": true,
+            "name": "gameId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
             "content": {
               "application/json": {
                 "schema": {
