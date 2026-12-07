@@ -10,4 +10,9 @@ export default [
     languageOptions: { globals: { ...globals.node } },
     rules: { 'no-console': 'off' },
   },
+  {
+    // `expect(api.session).toHaveBeenCalled()` reads mocked methods off their object.
+    files: ['test/**'],
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
 ];

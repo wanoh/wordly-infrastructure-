@@ -14,12 +14,17 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "@wordplay/api-client": "workspace:*",
+    "@wordplay/contracts": "workspace:*",
     "@wordplay/schemas": "workspace:*",
     "@wordplay/ui": "workspace:*",
     "next": "16.4.6",
     "next-intl": "4.16.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "viem": "catalog:",
+    "wagmi": "3.7.11",
     "zod": "catalog:"
   },
   "devDependencies": {
