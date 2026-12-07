@@ -28,6 +28,15 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Format, typecheck, lint, unit tests
         run: pnpm check
+      # Trojan Source guard: invisible/bidi control characters must be written as escapes.
+      - name: No raw invisible or bidi characters in tracked files
+        env:
+          LC_ALL: C.UTF-8
+        run: |
+          if git ls-files -z | xargs -0 grep -lP '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}\x{2028}\x{2029}]'; then
+            echo "::error::Raw invisible/bidi characters found above; use \\uXXXX escapes"
+            exit 1
+          fi
       - name: Build all workspaces
         run: pnpm build
       - name: shared/contracts artifact drift
