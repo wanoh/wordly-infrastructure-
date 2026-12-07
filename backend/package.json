@@ -18,6 +18,7 @@
     "words:import": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/words-import.ts",
     "schedule:generate": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/schedule-generate.ts",
     "seed:all": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/seed.ts",
+    "seed:plans": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/seed.ts --only plans",
     "seed:dev": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/cli/seed-dev.ts"
   },
   "dependencies": {

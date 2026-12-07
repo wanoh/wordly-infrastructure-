@@ -15,7 +15,6 @@ import {
   games,
   guesses,
   playerStats,
-  usageCounters,
   words,
 } from '../../db/schema/index.ts';
 import { AppError } from '../../http/errors.ts';
@@ -30,20 +29,15 @@ import {
   type SessionRecord,
 } from './session-view.ts';
 import { projectStats, type DailyResult, type StatsProjection } from './stats.ts';
+import type { Entitlements } from '../subscriptions/entitlements.service.ts';
 import type { WordSets } from './word-sets.ts';
-
-/** Practice puzzles allowed per puzzle date; `null` = unlimited. Entitlements answer from M2-6. */
-export type PracticeLimitLookup = (playerId: string) => Promise<number | null>;
-export type StatsLevelLookup = (playerId: string) => Promise<StatsLevel>;
-
-export const PRACTICE_FEATURE_KEY = 'practice.daily_limit';
 
 export interface GameSessionServiceOptions {
   db: Database;
   wordSets: WordSets;
   dailyTimeZone: string;
-  practiceLimit: PracticeLimitLookup;
-  statsLevel?: StatsLevelLookup;
+  /** Practice allowance (`practice.daily_limit`) and stats level (`stats.level`). */
+  entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   now?: () => Date;
 }
 
@@ -63,16 +57,14 @@ export class GameSessionService {
   readonly #db: Database;
   readonly #wordSets: WordSets;
   readonly #tz: string;
-  readonly #practiceLimit: PracticeLimitLookup;
-  readonly #statsLevel: StatsLevelLookup;
+  readonly #entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   readonly #now: () => Date;
 
   constructor(options: GameSessionServiceOptions) {
     this.#db = options.db;
     this.#wordSets = options.wordSets;
     this.#tz = options.dailyTimeZone;
-    this.#practiceLimit = options.practiceLimit;
-    this.#statsLevel = options.statsLevel ?? (() => Promise.resolve('basic'));
+    this.#entitlements = options.entitlements;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -188,7 +180,8 @@ export class GameSessionService {
       .limit(1);
     if (open) return { status: 200, body: await this.#view(tx, open) };
 
-    await this.#consumePractice(tx, playerId, today, now);
+    // Inside this transaction: the unit is returned if starting the puzzle fails.
+    await this.#entitlements.consumeLimit(tx, playerId, 'practice.daily_limit');
 
     const excluded = await tx
       .select({ word: words.word })
@@ -353,7 +346,7 @@ export class GameSessionService {
       return toStatsView(
         gameId,
         projection,
-        await this.#statsLevel(playerId),
+        await this.#statsLevelOf(playerId),
         puzzleDateFor(this.#now(), this.#tz),
       );
     });
@@ -361,24 +354,8 @@ export class GameSessionService {
 
   // -------------------------------------------------------------------------------------
 
-  async #consumePractice(tx: Transaction, playerId: string, today: string, now: Date) {
-    const limit = await this.#practiceLimit(playerId);
-    const refuse = () =>
-      new AppError('LIMIT_REACHED', 'Daily practice limit reached', {
-        details: { limit, resetsAt: nextResetAt(now, this.#tz).toISOString() },
-      });
-    if (limit !== null && limit <= 0) throw refuse();
-    // Atomic conditional upsert: no row back means the allowance is used up.
-    const [row] = await tx
-      .insert(usageCounters)
-      .values({ playerId, featureKey: PRACTICE_FEATURE_KEY, periodKey: today, count: 1 })
-      .onConflictDoUpdate({
-        target: [usageCounters.playerId, usageCounters.featureKey, usageCounters.periodKey],
-        set: { count: sql`${usageCounters.count} + 1` },
-        ...(limit !== null && { setWhere: sql`${usageCounters.count} < ${limit}` }),
-      })
-      .returning({ count: usageCounters.count });
-    if (row === undefined) throw refuse();
+  #statsLevelOf(playerId: string): Promise<StatsLevel> {
+    return this.#entitlements.feature(playerId, 'stats.level');
   }
 
   async #lockOwn(tx: Transaction, playerId: string, sessionId: string): Promise<SessionRow> {
@@ -470,7 +447,7 @@ export class GameSessionService {
     return toStatsView(
       session.gameId,
       p,
-      await this.#statsLevel(session.playerId),
+      await this.#statsLevelOf(session.playerId),
       puzzleDateFor(this.#now(), this.#tz),
     );
   }
@@ -487,7 +464,7 @@ export class GameSessionService {
     return toStatsView(
       session.gameId,
       row,
-      await this.#statsLevel(session.playerId),
+      await this.#statsLevelOf(session.playerId),
       puzzleDateFor(this.#now(), this.#tz),
     );
   }

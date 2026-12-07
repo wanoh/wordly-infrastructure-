@@ -191,6 +191,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
         run: pnpm --filter backend db:migrate
+      - name: Seed reference data (games, plans; idempotent)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+        run: |
+          pnpm turbo run build --filter=backend^...
+          pnpm --filter backend seed:all
       - name: Trigger Render deploy
         if: steps.cfg.outputs.ready == 'true'
         # The hook URL is a credential: never echo it.

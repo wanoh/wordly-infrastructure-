@@ -94,8 +94,6 @@ export const EnvSchema = z
     PROFILE_UPDATES_PER_MINUTE: z.coerce.number().int().min(1).default(20),
     REPORTS_PER_HOUR: z.coerce.number().int().min(1).default(20),
     DAILY_TZ: timeZone.default('UTC'),
-    /** Explorer practice puzzles per puzzle date until entitlements (M2-6) supply it (D-15). */
-    PRACTICE_DAILY_LIMIT: z.coerce.number().int().min(0).default(10),
     GUESSES_PER_MINUTE: z.coerce.number().int().min(1).default(60),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
