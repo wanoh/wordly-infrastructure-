@@ -1,0 +1,37 @@
+{
+  "name": "miniPayApp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Wordplay Mini App for MiniPay (Next.js static export)",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build && node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env.local scripts/postbuild.ts",
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/preview.ts",
+    "check:bundle": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-bundle.ts",
+    "typecheck": "next typegen && tsc",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@wordplay/schemas": "workspace:*",
+    "@wordplay/ui": "workspace:*",
+    "next": "16.4.6",
+    "next-intl": "4.16.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "catalog:",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@wordplay/config": "workspace:*",
+    "eslint": "catalog:",
+    "globals": "catalog:",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

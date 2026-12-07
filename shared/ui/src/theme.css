@@ -1,0 +1,35 @@
+/*
+ * Wordplay design tokens as a Tailwind CSS v4 preset (Shared PRD §1 `@wordplay/ui`).
+ * Apps import it after Tailwind:  @import 'tailwindcss';  @import '@wordplay/ui/theme.css';
+ * Semantic names only; apps never use raw palette values. Contrast targets WCAG AA:
+ * text tokens ≥ 4.5:1 on `surface`/`canvas`; white text ≥ 4.5:1 on brand and tile fills.
+ */
+@theme {
+  /* Surfaces and text */
+  --color-canvas: #f7f7f4;
+  --color-surface: #ffffff;
+  --color-ink: #1b1a1f;
+  --color-ink-muted: #55535c;
+  --color-line: #d9d8de;
+
+  /* Brand and actions */
+  --color-brand: #4338ca;
+  --color-brand-strong: #3730a3;
+  --color-on-brand: #ffffff;
+  --color-danger: #b91c1c;
+  --color-on-danger: #ffffff;
+
+  /* Game feedback (tiles also carry icons/patterns for colour-blind players, M3-2) */
+  --color-tile-correct: #15803d;
+  --color-tile-present: #b45309;
+  --color-tile-absent: #52525b;
+  --color-on-tile: #ffffff;
+
+  /* Type: apps bind --font-app to their single self-hosted variable font. */
+  --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+
+  /* Shape and touch (MiniPay PRD §1.12: targets ≥ 44 × 44 px) */
+  --radius-card: 1rem;
+  --radius-control: 0.75rem;
+  --spacing-touch: 2.75rem;
+}

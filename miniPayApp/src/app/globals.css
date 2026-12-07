@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+@import '@wordplay/ui/theme.css';
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    /* MiniPay UI guide: body text ≥ 16 px; height varies with the keyboard. */
+    font-size: 1rem;
+    min-height: 100dvh;
+  }
+}

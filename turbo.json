@@ -4,7 +4,9 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "artifacts/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "out/**", "artifacts/**"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.local"],
+      "env": ["MINIPAY_FRAME_ANCESTORS"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

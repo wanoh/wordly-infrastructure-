@@ -1,0 +1,87 @@
+/**
+ * Local static host for `out/` that behaves like production: `_headers`, `_redirects`
+ * rewrites, extensionless `.html`, 404 page. For device QA behind an HTTPS tunnel and smoke
+ * tests; not a production server.
+ */
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { matchRewrite, type Rewrite } from './lib/static-site.ts';
+
+const OUT = join(import.meta.dirname, '..', 'out');
+const PORT = Number(process.env['PORT'] ?? 3000);
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+};
+
+function parseRewrites(text: string): Rewrite[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/u))
+    .filter((p): p is [string, string, string] => p.length === 3 && p[2] === '200')
+    .map(([from, to]) => ({ from, to }));
+}
+
+function parseHeaders(text: string): { path: string; headers: [string, string][] }[] {
+  const rules: { path: string; headers: [string, string][] }[] = [];
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    if (!line.startsWith(' ')) rules.push({ path: line.trim(), headers: [] });
+    else {
+      const i = line.indexOf(':');
+      rules.at(-1)?.headers.push([line.slice(0, i).trim(), line.slice(i + 1).trim()]);
+    }
+  }
+  return rules;
+}
+
+const rewrites = parseRewrites(await readFile(join(OUT, '_redirects'), 'utf8'));
+const headerRules = parseHeaders(await readFile(join(OUT, '_headers'), 'utf8'));
+
+async function resolveFile(pathname: string): Promise<string | null> {
+  const candidates =
+    pathname === '/'
+      ? ['index.html']
+      : [pathname.slice(1), `${pathname.slice(1)}.html`, `${pathname.slice(1)}/index.html`];
+  for (const c of candidates) {
+    const file = normalize(join(OUT, c));
+    if (!file.startsWith(OUT)) return null;
+    if ((await stat(file).catch(() => null))?.isFile()) return file;
+  }
+  return null;
+}
+
+createServer((req, res) => {
+  void (async () => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const pathname = decodeURIComponent(url.pathname);
+    let file = await resolveFile(pathname);
+    if (file === null) {
+      const target = matchRewrite(pathname, rewrites);
+      if (target !== null) file = await resolveFile(target);
+    }
+    const status = file === null ? 404 : 200;
+    file ??= join(OUT, '404.html');
+    for (const rule of headerRules) {
+      const prefix = rule.path.endsWith('*') ? rule.path.slice(0, -1) : rule.path;
+      if (url.pathname.startsWith(prefix)) for (const [k, v] of rule.headers) res.setHeader(k, v);
+    }
+    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+    res.writeHead(status);
+    res.end(await readFile(file));
+  })().catch(() => {
+    res.writeHead(500).end();
+  });
+}).listen(PORT, () => {
+  console.log(`preview: http://localhost:${String(PORT)} (serving out/)`);
+});

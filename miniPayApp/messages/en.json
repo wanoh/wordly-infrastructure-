@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "title": "Wordplay",
+    "description": "Guess the five-letter word. A new puzzle every day, practice rounds and friendly matches."
+  },
+  "landing": {
+    "tagline": "Guess the five-letter word in six tries. A new puzzle every day.",
+    "play": "Play",
+    "howTitle": "How to play",
+    "how1": "Type a five-letter word and submit it.",
+    "how2": "Green means right letter, right place. Amber means right letter, wrong place.",
+    "how3": "Solve it in six tries, keep your streak, and challenge friends to live matches.",
+    "plansTitle": "Free to play",
+    "plansBody": "Everyone gets the daily puzzle. Optional 30-day passes unlock more practice, rooms and stats. Passes never renew on their own.",
+    "plansLink": "Compare plans"
+  },
+  "unsupported": {
+    "title": "Open Wordplay in MiniPay",
+    "body": "This version of Wordplay runs inside the MiniPay wallet app.",
+    "getMiniPay": "Get MiniPay",
+    "webAlternative": "Prefer your browser?",
+    "openWebApp": "Play on the web"
+  },
+  "stub": {
+    "body": "This screen is on its way.",
+    "back": "Back to start"
+  },
+  "pages": {
+    "onboarding": "Welcome",
+    "home": "Home",
+    "daily": "Daily puzzle",
+    "practice": "Practice",
+    "rooms": "Rooms",
+    "roomInvite": "Room invite",
+    "joinInvite": "Join a room",
+    "match": "Match",
+    "shop": "Shop",
+    "checkout": "Checkout",
+    "plans": "Plans",
+    "profile": "Your profile",
+    "publicProfile": "Player profile",
+    "settings": "Settings",
+    "link": "Link your account",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "support": "Support"
+  },
+  "footer": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "support": "Support",
+    "operator": "Wordplay is operated by {operator}, not by MiniPay."
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "body": "Please try again. If it keeps happening, contact support.",
+    "retry": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "That page doesn't exist.",
+    "home": "Back to start"
+  }
+}
