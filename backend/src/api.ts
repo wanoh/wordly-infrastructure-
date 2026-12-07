@@ -9,6 +9,10 @@ import type { ReadinessCheck } from './modules/health/health.routes.ts';
 import { MiniPayAuthService, type ProofVerifier } from './modules/identity/minipay-auth.service.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
 import { SessionService } from './modules/identity/session.service.ts';
+import { ConsentService } from './modules/profiles/consent.service.ts';
+import { ProfileService } from './modules/profiles/profile.service.ts';
+import { profilesRouter } from './modules/profiles/profiles.routes.ts';
+import { ReportService } from './modules/profiles/report.service.ts';
 
 export interface ApiDependencies {
   config: Config;
@@ -48,6 +52,24 @@ export function createApiApp(deps: ApiDependencies): Express {
       logger.warn({ err }, 'rate limiter unavailable; allowing request');
     });
 
+  const clock = now ? { now } : {};
+  const profiles = new ProfileService({
+    db,
+    supportedLanguages: config.SUPPORTED_LANGUAGES,
+    requiredConsents: { terms: config.TERMS_VERSION, privacy: config.PRIVACY_VERSION },
+    ...clock,
+  });
+  const consents = new ConsentService({
+    db,
+    current: {
+      terms: config.TERMS_VERSION,
+      privacy: config.PRIVACY_VERSION,
+      analytics: config.ANALYTICS_CONSENT_VERSION,
+    },
+    ...clock,
+  });
+  const reports = new ReportService({ db });
+
   return createApp({
     config,
     logger,
@@ -62,6 +84,17 @@ export function createApiApp(deps: ApiDependencies): Express {
         limits: {
           perIp: config.AUTH_RATE_LIMIT_PER_IP,
           perAddress: config.AUTH_RATE_LIMIT_PER_ADDRESS,
+        },
+      }),
+      profilesRouter({
+        sessions,
+        profiles,
+        consents,
+        reports,
+        limiter,
+        limits: {
+          profileUpdatesPerMinute: config.PROFILE_UPDATES_PER_MINUTE,
+          reportsPerHour: config.REPORTS_PER_HOUR,
         },
       }),
     ],
