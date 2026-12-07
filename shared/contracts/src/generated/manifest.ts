@@ -9,6 +9,11 @@ export const manifest: ContractsManifest = {
     "solc": "0.8.39",
     "evmVersion": "cancun"
   },
-  "contracts": {},
+  "contracts": {
+    "WalletProof": {
+      "sourceName": "contracts/WalletProof.sol",
+      "abiSha256": "068fdfccf00fc2276e2ded11a9fe88d5a40519ff27dd8774032584ca7c7e96a8"
+    }
+  },
   "deployments": {}
 };
