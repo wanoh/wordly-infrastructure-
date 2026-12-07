@@ -46,6 +46,7 @@
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
+    "@wordplay/api-client": "workspace:*",
     "@wordplay/config": "workspace:*",
     "drizzle-kit": "0.31.11",
     "eslint": "catalog:",

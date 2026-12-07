@@ -1,0 +1,8 @@
+{
+  "extends": "@wordplay/config/tsconfig.library.json",
+  "compilerOptions": {
+    // Runs in browsers (MiniPay webview, web, admin): fetch, Headers, AbortSignal.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "test", "*.config.ts"]
+}
