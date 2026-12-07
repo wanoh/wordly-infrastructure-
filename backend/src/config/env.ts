@@ -69,6 +69,12 @@ export const EnvSchema = z
     CHAIN_ID: z.coerce.number().pipe(ChainId),
     /** Deployed `WalletProof` (M3-0). Unset → challenge endpoints answer CHAIN_UNAVAILABLE. */
     WALLET_PROOF_ADDRESS: Address.optional(),
+    /** JSON-RPC endpoint for CHAIN_ID (required with WALLET_PROOF_ADDRESS). */
+    CHAIN_RPC_URL: z.url({ protocol: /^https?$/u }).optional(),
+    /** Blocks a `prove` tx must be buried under before it counts (Backend PRD §6.2 "N"). */
+    PROOF_CONFIRMATIONS: z.coerce.number().int().min(1).max(64).default(3),
+    /** How long after challenge expiry a submitted proof may still confirm (PRD: 5 min). */
+    PROOF_CONFIRM_GRACE_SECONDS: z.coerce.number().int().min(0).default(300),
     /** Wallet-proof challenge lifetime (Backend PRD §6.2: 10 minutes). */
     PROOF_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(60).default(600),
     /** `wp_device` cookie lifetime (Backend PRD §5.1: 400 days, the browser maximum). */
@@ -112,6 +118,13 @@ export const EnvSchema = z
         code: 'custom',
         path: ['SESSION_TOUCH_SECONDS'],
         message: 'must be smaller than SESSION_TTL_SECONDS',
+      });
+    }
+    if (env.WALLET_PROOF_ADDRESS !== undefined && env.CHAIN_RPC_URL === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHAIN_RPC_URL'],
+        message: 'is required when WALLET_PROOF_ADDRESS is set',
       });
     }
     if (env.NODE_ENV !== 'production') return;

@@ -11,7 +11,8 @@ import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
 import { sessionsRouter } from './modules/games/sessions.routes.ts';
 import type { WordSets } from './modules/games/word-sets.ts';
-import { MiniPayAuthService, type ProofVerifier } from './modules/identity/minipay-auth.service.ts';
+import { MiniPayAuthService } from './modules/identity/minipay-auth.service.ts';
+import { createChainReader, type ChainReader } from './infra/chain.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
 import { SessionService } from './modules/identity/session.service.ts';
 import { ConsentService } from './modules/profiles/consent.service.ts';
@@ -31,7 +32,8 @@ export interface ApiDependencies {
   wordSets: WordSets;
   /** Test seams. */
   now?: () => Date;
-  proofVerifier?: ProofVerifier;
+  /** Defaults to a viem reader over CHAIN_RPC_URL when configured. */
+  chain?: ChainReader;
   rateLimiter?: RateLimiter;
 }
 
@@ -52,7 +54,17 @@ export function createApiApp(deps: ApiDependencies): Express {
     devicePepper: config.DEVICE_CRED_PEPPER,
     walletProofAddress: config.WALLET_PROOF_ADDRESS,
     challengeTtlSeconds: config.PROOF_CHALLENGE_TTL_SECONDS,
-    ...(deps.proofVerifier && { proofVerifier: deps.proofVerifier }),
+    chain:
+      deps.chain ??
+      (config.CHAIN_RPC_URL === undefined
+        ? undefined
+        : createChainReader({ chainId: config.CHAIN_ID, rpcUrl: config.CHAIN_RPC_URL })),
+    proofConfirmations: config.PROOF_CONFIRMATIONS,
+    proofGraceSeconds: config.PROOF_CONFIRM_GRACE_SECONDS,
+    // Never log the RPC URL itself: hosted RPC URLs often embed an API key.
+    onChainError: (err: unknown) => {
+      logger.warn({ errName: err instanceof Error ? err.name : 'unknown' }, 'chain read failed');
+    },
     ...(now && { now }),
   });
   const limiter =

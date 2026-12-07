@@ -167,7 +167,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ProofCompleteResponse.meta({ id: 'ProofCompleteResponse' })),
       },
       404: errorResponse('NOT_FOUND'),
-      409: errorResponse('CONFLICT (expired or already used)'),
+      409: errorResponse(
+        'CONFLICT (expired, consumed, or a different tx already submitted); TX_ALREADY_USED',
+      ),
       429: rateLimited,
       503: errorResponse('CHAIN_UNAVAILABLE'),
     },
@@ -178,7 +180,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
     path: '/v1/auth/minipay/proof/{challengeId}',
     tags: ['auth'],
     summary: 'Poll a wallet proof',
-    description: "Only the browser holding the challenge's wp_device cookie; others get 404.",
+    description:
+      "Only the browser holding the challenge's wp_device cookie; others get 404. Each poll " +
+      'checks the submitted tx on chain; once `confirmed`, call POST /v1/auth/minipay/session ' +
+      'from the same browser to get the session.',
     request: { params: z.object({ challengeId: Uuid }) },
     responses: {
       200: {
