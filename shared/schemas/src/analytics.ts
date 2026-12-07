@@ -6,7 +6,13 @@ import { z } from 'zod';
  * addresses or error messages: only fixed enums, counts and opaque ids.
  * Events are added here as the features that emit them land.
  */
-export const ANALYTICS_EVENT_NAMES = ['landing_viewed', 'play_cta_tapped', 'client_error'] as const;
+export const ANALYTICS_EVENT_NAMES = [
+  'landing_viewed',
+  'play_cta_tapped',
+  'client_error',
+  'auth_result',
+  'proof_result',
+] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];
 
 /** Where an app runs (UX bucket only, never a security signal). */
@@ -33,6 +39,40 @@ export const AnalyticsEvent = z.discriminatedUnion('name', [
         .string()
         .regex(/^\/[A-Za-z0-9_\-/[\]]{0,99}$/)
         .optional(),
+    }),
+  }),
+  /** Where automatic sign-in ended up (PRD metric: wallet-connect success). */
+  z.strictObject({
+    name: z.literal('auth_result'),
+    props: z.strictObject({
+      result: z.enum([
+        'authenticated',
+        'proof_required',
+        'unsupported',
+        'network_mismatch',
+        'error',
+      ]),
+      /** Error kind or unsupported reason, from fixed lists. */
+      detail: z
+        .string()
+        .regex(/^[a-z_]{1,32}$/)
+        .optional(),
+    }),
+  }),
+  /** Outcome of a wallet proof the player started (PRD metric: wallet-proof completion). */
+  z.strictObject({
+    name: z.literal('proof_result'),
+    props: z.strictObject({
+      result: z.enum([
+        'confirmed',
+        'rejected',
+        'wallet_error',
+        'expired',
+        'tx_failed',
+        'proof_mismatch',
+        'timeout',
+        'unavailable',
+      ]),
     }),
   }),
 ]);
