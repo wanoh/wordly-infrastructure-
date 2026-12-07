@@ -85,7 +85,7 @@ jobs:
       - name: Slither (fail on medium+)
         run: |
           if ! find contracts -name '*.sol' | grep -q .; then
-            echo "No production contracts yet (WalletProof lands in M3-0); nothing to analyse."
+            echo "No contracts found; nothing to analyse."
             exit 0
           fi
           SOLC=$(sed -n "s/.*SOLC_VERSION = '\(.*\)'.*/\1/p" compiler.ts)

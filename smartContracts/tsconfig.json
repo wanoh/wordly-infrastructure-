@@ -4,5 +4,13 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["hardhat.config.ts", "compiler.ts", "scripts", "test", "ignition", "types"]
+  "include": [
+    "hardhat.config.ts",
+    "compiler.ts",
+    "scripts",
+    "test",
+    "ignition",
+    "types",
+    "artifacts/**/*.d.ts"
+  ]
 }
