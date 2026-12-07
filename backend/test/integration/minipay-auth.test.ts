@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { walletProofAbi } from '@wordplay/contracts';
 import { AuthSessionResponse, ErrorEnvelope, ProofChallengeResponse } from '@wordplay/schemas';
 import { and, eq } from 'drizzle-orm';
 import { pino } from 'pino';
@@ -6,7 +7,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createApiApp } from '../../src/api.ts';
 import { loadConfig } from '../../src/config/env.ts';
+import { encodeEventTopics, keccak256, toHex, type Hex } from 'viem';
 import {
+  auditLogs,
   authIdentities,
   devices,
   playerProfiles,
@@ -19,14 +22,22 @@ import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
 import { hashDeviceCredential } from '../../src/modules/identity/credentials.ts';
-import type { ProofVerifier } from '../../src/modules/identity/minipay-auth.service.ts';
+import type { ChainReader } from '../../src/infra/chain.ts';
+import type { ProofReceipt } from '../../src/modules/identity/wallet-proof.ts';
 import { WordSets } from '../../src/modules/games/word-sets.ts';
 import { testEnv } from '../helpers/env.ts';
 
 const ORIGIN = 'http://localhost:3000';
 const PROOF_CONTRACT = `0x${'ab'.repeat(20)}`;
 const env = { DATABASE_URL: inject('databaseUrl'), REDIS_URL: inject('redisUrl') };
-const config = loadConfig(testEnv({ ...env, WALLET_PROOF_ADDRESS: PROOF_CONTRACT }));
+const config = loadConfig(
+  testEnv({
+    ...env,
+    WALLET_PROOF_ADDRESS: PROOF_CONTRACT,
+    // Never called: tests inject a fake chain reader.
+    CHAIN_RPC_URL: 'http://127.0.0.1:9',
+  }),
+);
 const { pool, db } = createDatabase(config.DATABASE_URL);
 const redis = createRedis(config.REDIS_URL);
 const logger = pino({ level: 'silent' });
@@ -37,12 +48,17 @@ const now = () => clock;
 const noLimits: RateLimiter = {
   hit: () => Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
 };
-const submitted: { challengeId: string; txHash: string }[] = [];
-const recordingVerifier: ProofVerifier = {
-  submit: (input) => {
-    submitted.push(input);
-    return Promise.resolve();
-  },
+
+/** Fake chain: receipts by tx hash, a movable head, and an outage switch. */
+const receipts = new Map<string, ProofReceipt>();
+let head = 1_000n;
+let chainDown = false;
+const fakeChain: ChainReader = {
+  receipt: (hash) =>
+    chainDown
+      ? Promise.reject(new Error('rpc down'))
+      : Promise.resolve(receipts.get(hash.toLowerCase()) ?? null),
+  blockNumber: () => (chainDown ? Promise.reject(new Error('rpc down')) : Promise.resolve(head)),
 };
 
 const app = createApiApp({
@@ -54,6 +70,7 @@ const app = createApiApp({
   wordSets: new WordSets(db),
   now,
   rateLimiter: noLimits,
+  chain: fakeChain,
 });
 
 beforeAll(async () => {
@@ -64,7 +81,9 @@ afterAll(async () => {
 });
 beforeEach(() => {
   clock = new Date('2026-12-07T12:00:00Z');
-  submitted.length = 0;
+  receipts.clear();
+  head = 1_000n;
+  chainDown = false;
 });
 
 const newAddress = () => `0x${randomBytes(20).toString('hex')}`;
@@ -373,16 +392,9 @@ describe('wallet proof challenge', () => {
   };
   const txHash = () => `0x${randomBytes(32).toString('hex').toUpperCase()}`;
 
-  it('complete: 503 until the verifier exists (M3-0)', async () => {
-    const { id, device } = await issued();
-    const res = await complete(app, id, device, txHash());
-    expect(res.status).toBe(503);
-    expect(errorOf(res).code).toBe('CHAIN_UNAVAILABLE');
-  });
-
-  it('complete: hands the lowercased tx to the verifier → 202 confirming', async () => {
-    const withVerifier = createApiApp({
-      config,
+  it('complete: 503 where WalletProof is not configured', async () => {
+    const noProof = createApiApp({
+      config: loadConfig(testEnv(env)),
       logger,
       db,
       redis,
@@ -390,14 +402,11 @@ describe('wallet proof challenge', () => {
       readiness,
       now,
       rateLimiter: noLimits,
-      proofVerifier: recordingVerifier,
     });
     const { id, device } = await issued();
-    const hash = txHash();
-    const res = await complete(withVerifier, id, device, hash);
-    expect(res.status).toBe(202);
-    expect(res.body).toEqual({ status: 'confirming' });
-    expect(submitted).toEqual([{ challengeId: id, txHash: hash.toLowerCase() }]);
+    const res = await complete(noProof, id, device, txHash());
+    expect(res.status).toBe(503);
+    expect(errorOf(res).code).toBe('CHAIN_UNAVAILABLE');
   });
 
   it("complete: someone else's challenge → 404; expired → 409", async () => {
@@ -407,5 +416,224 @@ describe('wallet proof challenge', () => {
     const expired = await complete(app, id, device, txHash());
     expect(expired.status).toBe(409);
     expect(errorOf(expired).code).toBe('CONFLICT');
+  });
+});
+
+describe('wallet proof verification (M3-0, Backend PRD §6.2/§6.4)', () => {
+  async function requestChallenge(address: string) {
+    const res = await request(app)
+      .post('/v1/auth/minipay/proof/challenge')
+      .set('Origin', ORIGIN)
+      .send({ address, chainId: 11142220, purpose: 'device_proof' });
+    expect(res.status).toBe(200);
+    const body = ProofChallengeResponse.parse(res.body);
+    return {
+      id: body.challengeId,
+      challenge: body.challenge,
+      device: cookieValue(res, 'wp_device') ?? '',
+    };
+  }
+
+  const newTx = (): Hex => `0x${randomBytes(32).toString('hex')}`;
+
+  /** Puts a `prove` receipt on the fake chain, `depth` blocks deep. */
+  function mine(
+    hash: Hex,
+    proof: { account: string; challenge: Hex },
+    over: Partial<ProofReceipt> & { depth?: number } = {},
+  ) {
+    const { depth = 3, ...rest } = over;
+    receipts.set(hash, {
+      status: 'success',
+      to: PROOF_CONTRACT as Hex,
+      blockNumber: head - BigInt(depth) + 1n,
+      logs: [
+        {
+          address: PROOF_CONTRACT as Hex,
+          topics: encodeEventTopics({
+            abi: walletProofAbi,
+            eventName: 'Proved',
+            args: { account: proof.account as Hex, challenge: proof.challenge },
+          }) as Hex[],
+          data: '0x',
+        },
+      ],
+      ...rest,
+    });
+  }
+
+  const complete = (id: string, device: string, hash: string) =>
+    request(app)
+      .post('/v1/auth/minipay/proof/complete')
+      .set('Origin', ORIGIN)
+      .set('Cookie', `wp_device=${device}`)
+      .send({ challengeId: id, txHash: hash });
+  const status = async (id: string, device: string) =>
+    (await request(app).get(`/v1/auth/minipay/proof/${id}`).set('Cookie', `wp_device=${device}`))
+      .body as unknown;
+
+  it('known wallet on a new device: proof → verified device, session, squatter devices revoked', async () => {
+    const first = await newPlayer();
+    const firstSession = cookieValue(first.res, 'wp_session') ?? '';
+
+    const signInB = await signIn(first.address);
+    expect(signInB.status).toBe(409);
+    const c = await requestChallenge(first.address);
+    const hash = newTx();
+    mine(hash, { account: first.address, challenge: c.challenge });
+
+    const res = await complete(c.id, c.device, hash.toUpperCase().replace('0X', '0x'));
+    expect(res.status).toBe(202);
+    expect(await status(c.id, c.device)).toEqual({ status: 'confirmed' });
+
+    const session = await signIn(first.address, { device: c.device });
+    expect(session.status).toBe(200);
+    const body = AuthSessionResponse.parse(session.body);
+    expect(body.player.handle).toBe(first.body.player.handle);
+    expect(body.isNewPlayer).toBe(false);
+
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.address, first.address));
+    expect(wallet).toMatchObject({ verification: 'onchain_verified', verifiedRef: hash });
+    const walletDevices = await db
+      .select()
+      .from(devices)
+      .where(eq(devices.walletId, wallet?.id ?? ''));
+    expect(walletDevices.map((d) => [d.trust, d.revokeReason]).sort()).toEqual([
+      ['asserted', 'wallet_proved_elsewhere'],
+      ['verified', null],
+    ]);
+    // The first (asserted) device and its session are gone.
+    const old = await request(app)
+      .get('/v1/auth/session')
+      .set('Cookie', `wp_session=${firstSession}`);
+    expect(old.status).toBe(401);
+    expect((await signIn(first.address, { device: first.device })).status).toBe(409);
+
+    const audit = await db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, 'wallet.proof_verified'),
+          eq(auditLogs.targetId, wallet?.id ?? ''),
+        ),
+      );
+    expect(audit).toHaveLength(1);
+  });
+
+  it('a new address can start with a proof: player created with a verified wallet', async () => {
+    const address = newAddress();
+    const c = await requestChallenge(address);
+    const hash = newTx();
+    mine(hash, { account: address, challenge: c.challenge });
+    expect((await complete(c.id, c.device, hash)).status).toBe(202);
+    expect(await status(c.id, c.device)).toEqual({ status: 'confirmed' });
+    const session = await signIn(address, { device: c.device });
+    expect(session.status).toBe(200);
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.address, address));
+    expect(wallet?.verification).toBe('onchain_verified');
+    const [identity] = await db
+      .select()
+      .from(authIdentities)
+      .where(eq(authIdentities.providerSubject, `11142220:${address}`));
+    expect(identity).toBeDefined();
+  });
+
+  it('stays pending until N confirmations, then confirms on the next poll', async () => {
+    const address = newAddress();
+    const c = await requestChallenge(address);
+    const hash = newTx();
+    mine(hash, { account: address, challenge: c.challenge }, { depth: 1 });
+    expect((await complete(c.id, c.device, hash)).status).toBe(202);
+    expect(await status(c.id, c.device)).toEqual({ status: 'pending' });
+    head += 2n;
+    expect(await status(c.id, c.device)).toEqual({ status: 'confirmed' });
+  });
+
+  it('an unmined tx stays pending through expiry, then fails after the grace period', async () => {
+    const c = await requestChallenge(newAddress());
+    expect((await complete(c.id, c.device, newTx())).status).toBe(202);
+    clock = new Date(clock.getTime() + 600_000 + 299_000);
+    expect(await status(c.id, c.device)).toEqual({ status: 'pending' });
+    clock = new Date(clock.getTime() + 2_000);
+    expect(await status(c.id, c.device)).toEqual({ status: 'failed', reason: 'expired' });
+  });
+
+  it('reverted tx → tx_failed; wrong account, challenge or contract → proof_mismatch', async () => {
+    const address = newAddress();
+    const cases: [Partial<ProofReceipt>, { account?: string; challenge?: Hex }, string][] = [
+      [{ status: 'reverted' }, {}, 'tx_failed'],
+      [{}, { account: newAddress() }, 'proof_mismatch'],
+      [{}, { challenge: keccak256(toHex('other')) }, 'proof_mismatch'],
+      [{ to: `0x${'cd'.repeat(20)}` }, {}, 'proof_mismatch'],
+    ];
+    for (const [receiptOver, logOver, reason] of cases) {
+      const c = await requestChallenge(address);
+      const hash = newTx();
+      mine(
+        hash,
+        { account: logOver.account ?? address, challenge: logOver.challenge ?? c.challenge },
+        receiptOver,
+      );
+      expect((await complete(c.id, c.device, hash)).status).toBe(202);
+      expect(await status(c.id, c.device)).toEqual({ status: 'failed', reason });
+    }
+    const rows = await db.select().from(wallets).where(eq(wallets.address, address));
+    expect(rows).toHaveLength(0);
+  });
+
+  it('one tx per challenge and one challenge per tx', async () => {
+    const address = newAddress();
+    const a = await requestChallenge(address);
+    const hash = newTx();
+    expect((await complete(a.id, a.device, hash)).status).toBe(202);
+    expect((await complete(a.id, a.device, hash)).status).toBe(202);
+    const other = await complete(a.id, a.device, newTx());
+    expect(other.status).toBe(409);
+    expect(errorOf(other).code).toBe('CONFLICT');
+
+    const b = await requestChallenge(address);
+    const reused = await complete(b.id, b.device, hash);
+    expect(reused.status).toBe(409);
+    expect(errorOf(reused).code).toBe('TX_ALREADY_USED');
+  });
+
+  it('RPC outage keeps the proof pending instead of failing the request', async () => {
+    const address = newAddress();
+    const c = await requestChallenge(address);
+    const hash = newTx();
+    mine(hash, { account: address, challenge: c.challenge });
+    chainDown = true;
+    expect((await complete(c.id, c.device, hash)).status).toBe(202);
+    expect(await status(c.id, c.device)).toEqual({ status: 'pending' });
+    chainDown = false;
+    expect(await status(c.id, c.device)).toEqual({ status: 'confirmed' });
+  });
+
+  it('concurrent polls confirm once: one device, one audit entry', async () => {
+    const first = await newPlayer();
+    const c = await requestChallenge(first.address);
+    const hash = newTx();
+    mine(hash, { account: first.address, challenge: c.challenge }, { depth: 1 });
+    expect((await complete(c.id, c.device, hash)).status).toBe(202);
+    head += 5n;
+    const results = await Promise.all(Array.from({ length: 6 }, () => status(c.id, c.device)));
+    expect(results.every((r) => (r as { status: string }).status === 'confirmed')).toBe(true);
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.address, first.address));
+    const verified = await db
+      .select()
+      .from(devices)
+      .where(and(eq(devices.walletId, wallet?.id ?? ''), eq(devices.trust, 'verified')));
+    expect(verified).toHaveLength(1);
+    const audit = await db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, 'wallet.proof_verified'),
+          eq(auditLogs.targetId, wallet?.id ?? ''),
+        ),
+      );
+    expect(audit).toHaveLength(1);
   });
 });

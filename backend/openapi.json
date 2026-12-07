@@ -1564,7 +1564,7 @@
             }
           },
           "409": {
-            "description": "CONFLICT (expired or already used)",
+            "description": "CONFLICT (expired, consumed, or a different tx already submitted); TX_ALREADY_USED",
             "content": {
               "application/json": {
                 "schema": {
@@ -1602,7 +1602,7 @@
           "auth"
         ],
         "summary": "Poll a wallet proof",
-        "description": "Only the browser holding the challenge's wp_device cookie; others get 404.",
+        "description": "Only the browser holding the challenge's wp_device cookie; others get 404. Each poll checks the submitted tx on chain; once `confirmed`, call POST /v1/auth/minipay/session from the same browser to get the session.",
         "parameters": [
           {
             "schema": {

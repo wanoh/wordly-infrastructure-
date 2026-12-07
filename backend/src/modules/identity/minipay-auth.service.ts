@@ -1,16 +1,20 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ChainId, PlayerSummary, ProofPurpose, ProofStatusResponse } from '@wordplay/schemas';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import type { Hex } from 'viem';
 import {
+  auditLogs,
   authIdentities,
   devices,
   playerProfiles,
   players,
+  sessions as sessionsTable,
   walletChallenges,
   wallets,
 } from '../../db/schema/index.ts';
 import { PG_UNIQUE_VIOLATION, isConstraintViolation } from '../../db/pg-error.ts';
-import type { Database } from '../../infra/db.ts';
+import type { ChainReader } from '../../infra/chain.ts';
+import type { Database, Transaction } from '../../infra/db.ts';
 import { AppError } from '../../http/errors.ts';
 import {
   generateDeviceCredential,
@@ -19,22 +23,9 @@ import {
   isWellFormedDeviceCredential,
 } from './credentials.ts';
 import type { IssuedSession, SessionService } from './session.service.ts';
+import { checkProof, type ProofCheck } from './wallet-proof.ts';
 
 export const PROOF_CHALLENGE_ENDPOINT = '/v1/auth/minipay/proof/challenge';
-
-/**
- * Verifies a `WalletProof.prove(challenge)` transaction (Backend PRD §6.2). The real
- * implementation (receipt + `Proved` log decode via viem) lands with M3-0.
- */
-export interface ProofVerifier {
-  submit(input: { challengeId: string; txHash: string }): Promise<void>;
-}
-
-/** Used until `WalletProof` is deployed and the chain module exists (M3-0). */
-export const proofVerifierUnavailable: ProofVerifier = {
-  submit: () =>
-    Promise.reject(new AppError('CHAIN_UNAVAILABLE', 'Wallet proof is not available yet')),
-};
 
 export type MiniPaySessionResult =
   | {
@@ -54,9 +45,18 @@ export interface MiniPayAuthOptions {
   devicePepper: string;
   walletProofAddress: `0x${string}` | undefined;
   challengeTtlSeconds: number;
-  proofVerifier?: ProofVerifier;
+  /** Chain access for proof receipts; unset → proof endpoints answer CHAIN_UNAVAILABLE. */
+  chain?: ChainReader | undefined;
+  /** Blocks a `prove` tx must be buried under (Backend PRD §6.2 "N"). */
+  proofConfirmations?: number;
+  /** How long after challenge expiry a submitted proof may still confirm. */
+  proofGraceSeconds?: number;
+  /** RPC failures are logged and the proof stays pending. */
+  onChainError?: (err: unknown) => void;
   now?: () => Date;
 }
+
+type ChallengeRow = typeof walletChallenges.$inferSelect;
 
 const HANDLE_ATTEMPTS = 5;
 
@@ -72,7 +72,10 @@ export class MiniPayAuthService {
   readonly #pepper: string;
   readonly #proofAddress: `0x${string}` | undefined;
   readonly #challengeTtlMs: number;
-  readonly #verifier: ProofVerifier;
+  readonly #chain: ChainReader | undefined;
+  readonly #confirmations: number;
+  readonly #graceMs: number;
+  readonly #onChainError: (err: unknown) => void;
   readonly #now: () => Date;
 
   constructor(options: MiniPayAuthOptions) {
@@ -82,7 +85,10 @@ export class MiniPayAuthService {
     this.#pepper = options.devicePepper;
     this.#proofAddress = options.walletProofAddress;
     this.#challengeTtlMs = options.challengeTtlSeconds * 1000;
-    this.#verifier = options.proofVerifier ?? proofVerifierUnavailable;
+    this.#chain = options.chain;
+    this.#confirmations = options.proofConfirmations ?? 3;
+    this.#graceMs = (options.proofGraceSeconds ?? 300) * 1000;
+    this.#onChainError = options.onChainError ?? (() => undefined);
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -256,9 +262,7 @@ export class MiniPayAuthService {
     if (input.purpose === 'link_wallet') {
       throw new AppError('VALIDATION_FAILED', 'Wallet linking is not available yet');
     }
-    if (this.#proofAddress === undefined) {
-      throw new AppError('CHAIN_UNAVAILABLE', 'Wallet proof is not available yet');
-    }
+    const { contract } = this.#proofChain();
     const deviceCredential = generateDeviceCredential();
     const challenge = randomBytes(32);
     const expiresAt = new Date(this.#now().getTime() + this.#challengeTtlMs);
@@ -280,7 +284,7 @@ export class MiniPayAuthService {
       response: {
         challengeId: row.id,
         challenge: `0x${challenge.toString('hex')}`,
-        contract: this.#proofAddress,
+        contract,
         chainId: this.#chainId,
         expiresAt: expiresAt.toISOString(),
       },
@@ -302,24 +306,225 @@ export class MiniPayAuthService {
     return row;
   }
 
+  /** Proof contract + chain reader, or 503 when this environment has none. */
+  #proofChain(): { contract: Hex; chain: ChainReader } {
+    if (this.#proofAddress === undefined || this.#chain === undefined) {
+      throw new AppError('CHAIN_UNAVAILABLE', 'Wallet proof is not available yet');
+    }
+    return { contract: this.#proofAddress, chain: this.#chain };
+  }
+
+  /**
+   * Polled by the requesting browser. Verification runs here (no worker needed): each poll
+   * re-reads the receipt until it is deep enough, fails, or the grace period ends. Once
+   * `confirmed`, the browser's `wp_device` is a verified device for the wallet, so the
+   * client calls `POST /auth/minipay/session` to get its session.
+   */
   async challengeStatus(
     challengeId: string,
     deviceCredential: string | undefined,
   ): Promise<ProofStatusResponse> {
     const row = await this.#ownChallenge(challengeId, deviceCredential);
     if (row.consumedAt !== null) return { status: 'confirmed' };
-    if (row.expiresAt <= this.#now()) return { status: 'failed', reason: 'expired' };
+    const now = this.#now();
+    if (row.txHash === null) {
+      return row.expiresAt <= now ? { status: 'failed', reason: 'expired' } : { status: 'pending' };
+    }
+    const check = await this.#tryConfirm(row, row.txHash as Hex);
+    if (check.kind === 'confirmed') return { status: 'confirmed' };
+    if (check.kind === 'failed') return { status: 'failed', reason: check.reason };
+    if (now.getTime() > row.expiresAt.getTime() + this.#graceMs) {
+      return { status: 'failed', reason: 'expired' };
+    }
     return { status: 'pending' };
   }
 
+  /**
+   * Binds the `prove` tx to the challenge (one tx per challenge and one challenge per tx,
+   * DB-enforced), then tries to confirm straight away; the status poll finishes the job.
+   */
   async completeProof(input: {
     challengeId: string;
     txHash: string;
     deviceCredential: string | undefined;
   }): Promise<void> {
     const row = await this.#ownChallenge(input.challengeId, input.deviceCredential);
+    this.#proofChain();
     if (row.consumedAt !== null) throw new AppError('CONFLICT', 'Challenge already used');
     if (row.expiresAt <= this.#now()) throw new AppError('CONFLICT', 'Challenge expired');
-    await this.#verifier.submit({ challengeId: row.id, txHash: input.txHash.toLowerCase() });
+    const txHash = input.txHash.toLowerCase() as Hex;
+    if (row.txHash === null) {
+      try {
+        await this.#db
+          .update(walletChallenges)
+          .set({ txHash })
+          .where(and(eq(walletChallenges.id, row.id), isNull(walletChallenges.txHash)));
+      } catch (err) {
+        if (isConstraintViolation(err, PG_UNIQUE_VIOLATION, 'wallet_challenges_tx_hash_unique')) {
+          throw new AppError('TX_ALREADY_USED', 'This transaction was already used');
+        }
+        throw err;
+      }
+    }
+    const [bound] = await this.#db
+      .select()
+      .from(walletChallenges)
+      .where(eq(walletChallenges.id, row.id))
+      .limit(1);
+    if (bound?.txHash?.toLowerCase() !== txHash) {
+      throw new AppError('CONFLICT', 'A different transaction was already submitted');
+    }
+    await this.#tryConfirm(bound, txHash);
+  }
+
+  async #tryConfirm(row: ChallengeRow, txHash: Hex): Promise<ProofCheck> {
+    const { contract, chain } = this.#proofChain();
+    let check: ProofCheck;
+    try {
+      const [receipt, head] = await Promise.all([chain.receipt(txHash), chain.blockNumber()]);
+      check = checkProof({
+        receipt,
+        head,
+        contract,
+        account: row.address as Hex,
+        challenge: `0x${row.challenge.toString('hex')}`,
+        confirmations: this.#confirmations,
+      });
+    } catch (err) {
+      this.#onChainError(err);
+      return { kind: 'pending' };
+    }
+    if (check.kind === 'confirmed') await this.#confirm(row, txHash);
+    return check;
+  }
+
+  /**
+   * Proof accepted (Backend PRD §6.2): consume the challenge once, mark the wallet
+   * `onchain_verified` (creating the player if the address is new) and register this
+   * browser's credential as a verified device. Squatting defence (§6.4): the wallet's other
+   * `asserted` devices and their sessions are revoked and audited.
+   */
+  async #confirm(row: ChallengeRow, txHash: Hex): Promise<void> {
+    const now = this.#now();
+    const address = row.address.toLowerCase() as Hex;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.#db.transaction(async (tx) => {
+          const [consumed] = await tx
+            .update(walletChallenges)
+            .set({ consumedAt: now })
+            .where(and(eq(walletChallenges.id, row.id), isNull(walletChallenges.consumedAt)))
+            .returning({ id: walletChallenges.id });
+          if (consumed === undefined) return; // A concurrent poll confirmed it.
+
+          const [wallet] = await tx
+            .select({ id: wallets.id, playerId: wallets.playerId })
+            .from(wallets)
+            .where(
+              and(
+                eq(wallets.chainId, this.#chainId),
+                eq(wallets.address, address),
+                isNull(wallets.unlinkedAt),
+              ),
+            )
+            .for('update')
+            .limit(1);
+          const target = wallet ?? (await this.#insertVerifiedPlayer(tx, address, txHash, now));
+          if (wallet !== undefined) {
+            await tx
+              .update(wallets)
+              .set({ verification: 'onchain_verified', verifiedAt: now, verifiedRef: txHash })
+              .where(eq(wallets.id, wallet.id));
+          }
+          const [device] = await tx
+            .insert(devices)
+            .values({
+              playerId: target.playerId,
+              walletId: target.id,
+              credentialHash: row.deviceCredentialHash,
+              trust: 'verified',
+            })
+            .onConflictDoNothing()
+            .returning({ id: devices.id });
+
+          const squatters = await tx
+            .update(devices)
+            .set({ revokedAt: now, revokeReason: 'wallet_proved_elsewhere' })
+            .where(
+              and(
+                eq(devices.walletId, target.id),
+                eq(devices.trust, 'asserted'),
+                isNull(devices.revokedAt),
+                ...(device ? [ne(devices.id, device.id)] : []),
+              ),
+            )
+            .returning({ id: devices.id });
+          if (squatters.length > 0) {
+            await tx
+              .update(sessionsTable)
+              .set({ revokedAt: now })
+              .where(
+                and(
+                  inArray(
+                    sessionsTable.deviceId,
+                    squatters.map((d) => d.id),
+                  ),
+                  isNull(sessionsTable.revokedAt),
+                ),
+              );
+          }
+          await tx.insert(auditLogs).values({
+            actorType: 'player',
+            actorId: target.playerId,
+            action: 'wallet.proof_verified',
+            targetType: 'wallet',
+            targetId: target.id,
+            after: {
+              txHash,
+              challengeId: row.id,
+              deviceId: device?.id ?? null,
+              revokedAssertedDevices: squatters.map((d) => d.id),
+            },
+          });
+        });
+        return;
+      } catch (err) {
+        const handleTaken = isConstraintViolation(
+          err,
+          PG_UNIQUE_VIOLATION,
+          'players_public_handle_unique',
+        );
+        if (!handleTaken || attempt >= HANDLE_ATTEMPTS) throw err;
+      }
+    }
+  }
+
+  /** First sign-in that starts with a proof: the wallet is verified from the outset. */
+  async #insertVerifiedPlayer(tx: Transaction, address: Hex, txHash: Hex, now: Date) {
+    const [player] = await tx
+      .insert(players)
+      .values({ publicHandle: generatePublicHandle() })
+      .returning({ id: players.id });
+    if (!player) throw new Error('player insert returned no row');
+    await tx.insert(playerProfiles).values({ playerId: player.id });
+    const [wallet] = await tx
+      .insert(wallets)
+      .values({
+        playerId: player.id,
+        chainId: this.#chainId,
+        address,
+        walletType: 'minipay_eoa',
+        verification: 'onchain_verified',
+        verifiedAt: now,
+        verifiedRef: txHash,
+      })
+      .returning({ id: wallets.id, playerId: wallets.playerId });
+    if (!wallet) throw new Error('wallet insert returned no row');
+    await tx.insert(authIdentities).values({
+      playerId: player.id,
+      provider: 'minipay',
+      providerSubject: `${this.#chainId}:${address}`,
+    });
+    return wallet;
   }
 }
