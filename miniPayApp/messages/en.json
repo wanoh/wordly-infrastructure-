@@ -160,5 +160,78 @@
     "retry": "Try again",
     "yours": "This is you. Go to your profile",
     "loading": "Loading…"
+  },
+  "game": {
+    "title": {
+      "daily": "Daily puzzle",
+      "practice": "Practice"
+    },
+    "back": "Back to home",
+    "streak": "Streak {n}",
+    "practiceLeft": "{n} left today",
+    "practiceUnlimited": "Unlimited",
+    "showResults": "Results",
+    "loading": "Loading puzzle…",
+    "sending": "Checking…",
+    "reconnecting": "Reconnecting…",
+    "notices": {
+      "not_enough_letters": "Not enough letters",
+      "not_in_word_list": "Not in word list",
+      "invalid_guess": "That guess can't be used"
+    },
+    "errors": {
+      "limit_reached": "You've played all your practice puzzles for today.",
+      "unavailable": "This puzzle isn't available right now. Please try again soon.",
+      "offline": "Can't reach Wordplay. Check your connection.",
+      "rate_limited": "Too many tries. Please wait a moment and try again.",
+      "unknown": "Something went wrong."
+    },
+    "retry": "Try again",
+    "seePlans": "See plans for more practice",
+    "practiceResetsIn": "More practice in",
+    "outcome": {
+      "won": "You got it!",
+      "lost": "Out of guesses",
+      "expired": "This puzzle has ended"
+    },
+    "solvedIn": "Solved in {n} of {max}.",
+    "answerWas": "The word was {answer}.",
+    "expiredBody": "Daily puzzles end at the reset. Today's puzzle is ready.",
+    "playToday": "Play today's puzzle",
+    "nextPuzzle": "Next puzzle in",
+    "newPuzzleReady": "A new puzzle is ready.",
+    "stats": {
+      "played": "Played",
+      "winRate": "Win %",
+      "streak": "Streak",
+      "maxStreak": "Best streak"
+    },
+    "share": "Share result",
+    "copied": "Result copied",
+    "shareFailed": "Couldn't share. Please try again.",
+    "playAgain": "Play again",
+    "practiceLabel": "Practice",
+    "shareTitle": "Wordplay",
+    "close": "Close",
+    "board": {
+      "board": "Game board",
+      "row": "Guess {n} of {total}",
+      "empty": "empty",
+      "states": {
+        "correct": "correct",
+        "present": "in the word, wrong spot",
+        "absent": "not in the word"
+      }
+    },
+    "keyboard": {
+      "keyboard": "Keyboard",
+      "enter": "Enter",
+      "backspace": "Delete letter",
+      "states": {
+        "correct": "correct",
+        "present": "in the word, wrong spot",
+        "absent": "not in the word"
+      }
+    }
   }
 }

@@ -17,6 +17,7 @@
     "@tanstack/react-query": "5.108.4",
     "@wordplay/api-client": "workspace:*",
     "@wordplay/contracts": "workspace:*",
+    "@wordplay/game-engine": "workspace:*",
     "@wordplay/schemas": "workspace:*",
     "@wordplay/ui": "workspace:*",
     "next": "16.4.6",
