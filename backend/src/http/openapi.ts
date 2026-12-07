@@ -1,6 +1,14 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
+  ConsentsView,
+  CreateReportRequest,
+  CreateReportResponse,
+  GrantConsentRequest,
+  ProfileView,
+  PublicProfileView,
+  RecordableConsentKind,
+  UpdateProfileRequest,
   CSRF_HEADER,
   MiniPaySessionRequest,
   ProofChallengeRequest,
@@ -166,6 +174,136 @@ export function buildOpenApiDocument(): OpenApiDocument {
         content: json(ProofStatusResponse.meta({ id: 'ProofStatusResponse' })),
       },
       404: errorResponse('NOT_FOUND'),
+    },
+  });
+
+  const profileView = ProfileView.meta({ id: 'ProfileView' });
+  const consentsView = ConsentsView.meta({ id: 'ConsentsView' });
+  const authed = { security: [{ [session.name]: [] }] };
+  const writeParams = { parameters: [csrfHeader] };
+  const unauthenticated = errorResponse('UNAUTHENTICATED');
+  const csrfOrOrigin = errorResponse('FORBIDDEN (CSRF or Origin)');
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/profile',
+    tags: ['profile'],
+    summary: 'Own profile',
+    ...authed,
+    responses: {
+      200: { description: 'Profile', content: json(profileView) },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/v1/profile',
+    tags: ['profile'],
+    summary: 'Update own profile',
+    description:
+      'Nickname: NFKC, 3–20 chars, one script, blocklist + look-alikes, unique after folding. Bio: ≤160 chars, no URLs/emails/phones. Field errors carry details {field, reason} (ProfileFieldError).',
+    ...authed,
+    ...writeParams,
+    request: {
+      body: {
+        required: true,
+        content: json(UpdateProfileRequest.meta({ id: 'UpdateProfileRequest' })),
+      },
+    },
+    responses: {
+      200: { description: 'Updated profile', content: json(profileView) },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN or ITEM_NOT_OWNED'),
+      409: errorResponse('CONFLICT (nickname taken)'),
+      429: rateLimited,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/players/{handle}',
+    tags: ['profile'],
+    summary: 'Public profile (respects visibility)',
+    request: { params: z.object({ handle: z.string() }) },
+    responses: {
+      200: {
+        description: 'Public view',
+        content: json(PublicProfileView.meta({ id: 'PublicProfileView' })),
+      },
+      404: errorResponse('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/me/consents',
+    tags: ['consents'],
+    summary: 'Current document versions and active grants',
+    ...authed,
+    responses: {
+      200: { description: 'Consents', content: json(consentsView) },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/me/consents',
+    tags: ['consents'],
+    summary: 'Accept the current version of a document',
+    ...authed,
+    ...writeParams,
+    request: {
+      body: {
+        required: true,
+        content: json(GrantConsentRequest.meta({ id: 'GrantConsentRequest' })),
+      },
+    },
+    responses: {
+      200: { description: 'Consents', content: json(consentsView) },
+      400: errorResponse('VALIDATION_FAILED (stale version)'),
+      401: unauthenticated,
+      403: csrfOrOrigin,
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/v1/me/consents/{kind}',
+    tags: ['consents'],
+    summary: 'Withdraw an optional consent (analytics)',
+    ...authed,
+    ...writeParams,
+    request: { params: z.object({ kind: RecordableConsentKind }) },
+    responses: {
+      200: { description: 'Consents', content: json(consentsView) },
+      400: errorResponse('VALIDATION_FAILED (not withdrawable)'),
+      401: unauthenticated,
+      403: csrfOrOrigin,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/reports',
+    tags: ['profile'],
+    summary: "Report another player's profile content",
+    ...authed,
+    ...writeParams,
+    request: {
+      body: {
+        required: true,
+        content: json(CreateReportRequest.meta({ id: 'CreateReportRequest' })),
+      },
+    },
+    responses: {
+      202: { description: 'Queued for moderation', content: json(CreateReportResponse) },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      404: errorResponse('NOT_FOUND'),
+      429: rateLimited,
     },
   });
 

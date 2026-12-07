@@ -17,6 +17,7 @@ describe('db schema', () => {
       'devices',
       'feature_flags',
       'idempotency_records',
+      'moderation_reports',
       'player_profiles',
       'players',
       'sessions',

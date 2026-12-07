@@ -76,6 +76,23 @@ export const EnvSchema = z
     /** Auth attempts per minute (Backend PRD §6.1: 10 per IP, 5 per address). */
     AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).default(10),
     AUTH_RATE_LIMIT_PER_ADDRESS: z.coerce.number().int().min(1).default(5),
+    /** Current document versions players must accept (General PRD §6.2). */
+    TERMS_VERSION: z.string().min(1).max(64).default('draft-1'),
+    PRIVACY_VERSION: z.string().min(1).max(64).default('draft-1'),
+    ANALYTICS_CONSENT_VERSION: z.string().min(1).max(64).default('draft-1'),
+    /** UI/profile languages offered (LOOPHOLES L30), comma-separated primary subtags. */
+    SUPPORTED_LANGUAGES: z
+      .string()
+      .default('en,fr,pt,sw')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/)).min(1)),
+    PROFILE_UPDATES_PER_MINUTE: z.coerce.number().int().min(1).default(20),
+    REPORTS_PER_HOUR: z.coerce.number().int().min(1).default(20),
     DAILY_TZ: timeZone.default('UTC'),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
