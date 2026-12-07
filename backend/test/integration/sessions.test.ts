@@ -215,7 +215,8 @@ describe('POST /v1/auth/logout (CSRF + Origin)', () => {
     const { token, csrfToken } = await newSession();
     const res = await logout(cookieHeader(token, csrfToken), {
       Origin: ORIGIN,
-      'X-CSRF-Token': `${csrfToken.slice(0, -1)}A`,
+      // Flip the last character to a guaranteed-different one.
+      'X-CSRF-Token': `${csrfToken.slice(0, -1)}${csrfToken.endsWith('A') ? 'B' : 'A'}`,
     });
     expect(res.status).toBe(403);
   });
