@@ -181,3 +181,36 @@ export const consents = pgTable(
     check('consents_kind_check', sql.raw(`kind in (${sqlList(CONSENT_KINDS)})`)),
   ],
 );
+
+export const CHALLENGE_PURPOSES = ['device_proof', 'link_wallet'] as const;
+
+/**
+ * Backend PRD §4.1 / §6.2. `device_credential_hash` binds the challenge to the browser that
+ * requested it: only that browser (holding the matching `wp_device` cookie) can poll it or
+ * receive the session once the proof confirms. `link_id` gets its FK with wallet_links (M8).
+ */
+export const walletChallenges = pgTable(
+  'wallet_challenges',
+  {
+    id: idColumn(),
+    address: citext('address').notNull(),
+    chainId: integer('chain_id').notNull(),
+    purpose: text('purpose', { enum: CHALLENGE_PURPOSES }).notNull(),
+    challenge: bytea('challenge').notNull().unique(),
+    linkId: uuid('link_id'),
+    deviceCredentialHash: bytea('device_credential_hash').notNull(),
+    createdAt: createdAt(),
+    expiresAt: ts('expires_at').notNull(),
+    consumedAt: ts('consumed_at'),
+    txHash: citext('tx_hash').unique(),
+  },
+  (t) => [
+    check('wallet_challenges_address_check', sql`${t.address}::text ~ '^0x[0-9a-f]{40}$'`),
+    check('wallet_challenges_tx_hash_check', sql`${t.txHash}::text ~ '^0x[0-9a-f]{64}$'`),
+    check(
+      'wallet_challenges_purpose_check',
+      sql.raw(`purpose in (${sqlList(CHALLENGE_PURPOSES)})`),
+    ),
+    check('wallet_challenges_challenge_length_check', sql`octet_length(${t.challenge}) = 32`),
+  ],
+);
