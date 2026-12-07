@@ -111,4 +111,16 @@ describe('loadConfig', () => {
       ).toThrow(/must all differ/);
     });
   });
+
+  it('session timing defaults to 30 days sliding with 5-minute touch throttle', () => {
+    const config = loadConfig(testEnv());
+    expect(config.SESSION_TTL_SECONDS).toBe(2_592_000);
+    expect(config.SESSION_TOUCH_SECONDS).toBe(300);
+  });
+
+  it('rejects a touch interval that is not smaller than the TTL', () => {
+    expect(() =>
+      loadConfig(testEnv({ SESSION_TTL_SECONDS: '600', SESSION_TOUCH_SECONDS: '600' })),
+    ).toThrow(/SESSION_TOUCH_SECONDS: must be smaller than SESSION_TTL_SECONDS/);
+  });
 });

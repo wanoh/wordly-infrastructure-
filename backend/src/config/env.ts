@@ -53,6 +53,14 @@ export const EnvSchema = z
     SESSION_SECRET: secret,
     DEVICE_CRED_PEPPER: secret,
     PLAYER_REF_SECRET: secret,
+    /** Sliding session lifetime (Backend PRD §5.1: 30 days). */
+    SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .default(30 * 24 * 60 * 60),
+    /** Minimum gap between sliding-expiry writes for one session (limits DB writes). */
+    SESSION_TOUCH_SECONDS: z.coerce.number().int().min(0).default(300),
     CHAIN_ID: z.coerce.number().pipe(ChainId),
     DAILY_TZ: timeZone.default('UTC'),
     LOG_LEVEL: z
@@ -65,6 +73,13 @@ export const EnvSchema = z
         code: 'custom',
         path: ['NODE_ENV'],
         message: 'must be production when DEPLOY_ENV is staging or production',
+      });
+    }
+    if (env.SESSION_TOUCH_SECONDS >= env.SESSION_TTL_SECONDS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SESSION_TOUCH_SECONDS'],
+        message: 'must be smaller than SESSION_TTL_SECONDS',
       });
     }
     if (env.NODE_ENV !== 'production') return;

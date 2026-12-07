@@ -5,19 +5,23 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from './config/env.ts';
+import { loadSession, originCheck } from './http/auth.ts';
 import { errorHandler, notFoundHandler } from './http/errors.ts';
 import { buildOpenApiDocument } from './http/openapi.ts';
 import { requestContext } from './http/request-context.ts';
 import { healthRouter, type ReadinessCheck } from './modules/health/health.routes.ts';
+import { authRouter } from './modules/identity/auth.routes.ts';
+import type { SessionAuthenticator } from './modules/identity/session.service.ts';
 
 export interface AppDependencies {
-  config: Pick<Config, 'DEPLOY_ENV' | 'ALLOWED_ORIGINS' | 'APP_VERSION'>;
+  config: Pick<Config, 'DEPLOY_ENV' | 'ALLOWED_ORIGINS' | 'APP_VERSION' | 'COOKIE_DOMAIN'>;
   logger: Logger;
   /** Fatal readiness probes, e.g. `{ database, redis }`. */
   readiness: Readonly<Record<string, ReadinessCheck>>;
+  sessions: SessionAuthenticator;
 }
 
-export function createApp({ config, logger, readiness }: AppDependencies): Express {
+export function createApp({ config, logger, readiness, sessions }: AppDependencies): Express {
   const app = express();
   // Contract checks stay on everywhere except production (staging included).
   const production = config.DEPLOY_ENV === 'production';
@@ -43,13 +47,17 @@ export function createApp({ config, logger, readiness }: AppDependencies): Expre
 
   app.use(healthRouter(readiness, config.APP_VERSION));
 
+  const cookies = { domain: config.COOKIE_DOMAIN };
   const v1 = express.Router();
+  v1.use(originCheck(config.ALLOWED_ORIGINS));
+  v1.use(loadSession(sessions, cookies));
   if (!production) {
     const document = buildOpenApiDocument();
     v1.get('/openapi.json', (_req, res) => {
       res.json(document);
     });
   }
+  v1.use(authRouter(sessions, cookies));
   app.use('/v1', v1);
 
   app.use(notFoundHandler);

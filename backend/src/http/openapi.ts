@@ -1,5 +1,12 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
-import { ErrorEnvelope, HealthLiveResponse, HealthReadyResponse } from '@wordplay/schemas';
+import {
+  CSRF_HEADER,
+  ErrorEnvelope,
+  HealthLiveResponse,
+  HealthReadyResponse,
+  SESSION_COOKIE,
+  SessionView,
+} from '@wordplay/schemas';
 
 /**
  * OpenAPI 3.1 document generated from the shared Zod schemas (Backend PRD §1).
@@ -13,7 +20,23 @@ export function buildOpenApiDocument(): OpenApiDocument {
   const error = ErrorEnvelope.meta({ id: 'ErrorEnvelope' });
   const live = HealthLiveResponse.meta({ id: 'HealthLiveResponse' });
   const ready = HealthReadyResponse.meta({ id: 'HealthReadyResponse' });
+  const sessionView = SessionView.meta({ id: 'SessionView' });
   const json = <T>(schema: T) => ({ 'application/json': { schema } });
+  const errorResponse = (description: string) => ({ description, content: json(error) });
+
+  const session = registry.registerComponent('securitySchemes', 'session', {
+    type: 'apiKey',
+    in: 'cookie',
+    name: SESSION_COOKIE,
+    description: `Opaque session cookie. State-changing requests also need the ${CSRF_HEADER} header and an allowed Origin.`,
+  });
+  const csrfHeader = {
+    name: CSRF_HEADER,
+    in: 'header' as const,
+    required: true,
+    schema: { type: 'string' as const },
+    description: 'CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)',
+  };
 
   registry.registerPath({
     method: 'get',
@@ -32,6 +55,32 @@ export function buildOpenApiDocument(): OpenApiDocument {
       200: { description: 'All fatal dependencies reachable', content: json(ready) },
       503: { description: 'A fatal dependency is unreachable', content: json(ready) },
       default: { description: 'Error', content: json(error) },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/auth/session',
+    tags: ['auth'],
+    summary: 'Current session and its CSRF token',
+    security: [{ [session.name]: [] }],
+    responses: {
+      200: { description: 'Live session', content: json(sessionView) },
+      401: errorResponse('UNAUTHENTICATED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/auth/logout',
+    tags: ['auth'],
+    summary: 'Revoke the current session and clear its cookies',
+    security: [{ [session.name]: [] }],
+    parameters: [csrfHeader],
+    responses: {
+      204: { description: 'Signed out' },
+      401: errorResponse('UNAUTHENTICATED'),
+      403: errorResponse('FORBIDDEN (CSRF or Origin)'),
     },
   });
 
