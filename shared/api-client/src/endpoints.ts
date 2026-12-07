@@ -1,0 +1,249 @@
+import {
+  ActiveGameSessionsResponse,
+  AuthSessionResponse,
+  ConsentsView,
+  CreateGameSessionRequest,
+  CreateReportRequest,
+  CreateReportResponse,
+  EntitlementsView,
+  GameSessionView,
+  GamesResponse,
+  GrantConsentRequest,
+  GuessRequest,
+  GuessResponse,
+  HealthLiveResponse,
+  MiniPaySessionRequest,
+  ProfileView,
+  ProofChallengeRequest,
+  ProofChallengeResponse,
+  ProofCompleteRequest,
+  ProofCompleteResponse,
+  ProofStatusResponse,
+  PublicProfileView,
+  RecordableConsentKind,
+  SessionView,
+  StatsQuery,
+  StatsView,
+  TodayChallengeQuery,
+  TodayChallengeResponse,
+  UpdateProfileRequest,
+  Uuid,
+} from '@wordplay/schemas';
+import { z } from 'zod';
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/**
+ * One REST operation, declared from the shared schemas. The backend's OpenAPI contract
+ * test checks that this table and the server's routes list the same operations.
+ */
+export interface Endpoint {
+  readonly method: HttpMethod;
+  /** OpenAPI-style template, e.g. `/v1/sessions/{id}`. */
+  readonly path: `/${string}`;
+  readonly params?: z.ZodType<Record<string, string>>;
+  readonly query?: z.ZodType<Record<string, string | undefined>>;
+  readonly body?: z.ZodType;
+  /** `null` = no body (204). */
+  readonly response: z.ZodType | null;
+  /** Needs a session: unsafe methods then send `X-CSRF-Token`. */
+  readonly auth: boolean;
+  /** Requires `Idempotency-Key` (Backend PRD §5); the client sends one automatically. */
+  readonly idempotent?: true;
+  /** Safe to resend after a network failure (GETs, idempotent POSTs, client-keyed POSTs). */
+  readonly retrySafe?: true;
+  /** Where a fresh CSRF token appears in the response, if any. */
+  readonly csrfFrom?: (response: never) => string;
+  /** The session ended: forget the CSRF token. */
+  readonly endsSession?: true;
+}
+
+const endpoint = <const E extends Endpoint>(e: E): E => e;
+
+const HandleParams = z.object({ handle: z.string().min(1).max(64) });
+const SessionIdParams = z.object({ id: Uuid });
+
+export const ENDPOINTS = {
+  // Health (ops; no session).
+  healthLive: endpoint({
+    method: 'GET',
+    path: '/health/live',
+    response: HealthLiveResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+
+  // Auth (Backend PRD §5.1).
+  getAuthSession: endpoint({
+    method: 'GET',
+    path: '/v1/auth/session',
+    response: SessionView,
+    auth: true,
+    retrySafe: true,
+    csrfFrom: (r: SessionView) => r.csrfToken,
+  }),
+  logout: endpoint({
+    method: 'POST',
+    path: '/v1/auth/logout',
+    response: null,
+    auth: true,
+    endsSession: true,
+  }),
+  miniPaySession: endpoint({
+    method: 'POST',
+    path: '/v1/auth/minipay/session',
+    body: MiniPaySessionRequest,
+    response: AuthSessionResponse,
+    auth: false,
+    csrfFrom: (r: AuthSessionResponse) => r.session.csrfToken,
+  }),
+  proofChallenge: endpoint({
+    method: 'POST',
+    path: '/v1/auth/minipay/proof/challenge',
+    body: ProofChallengeRequest,
+    response: ProofChallengeResponse,
+    auth: false,
+  }),
+  proofComplete: endpoint({
+    method: 'POST',
+    path: '/v1/auth/minipay/proof/complete',
+    body: ProofCompleteRequest,
+    response: ProofCompleteResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+  proofStatus: endpoint({
+    method: 'GET',
+    path: '/v1/auth/minipay/proof/{challengeId}',
+    params: z.object({ challengeId: Uuid }),
+    response: ProofStatusResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+
+  // Profile, consents, reports (Backend PRD §5.2).
+  getProfile: endpoint({
+    method: 'GET',
+    path: '/v1/profile',
+    response: ProfileView,
+    auth: true,
+    retrySafe: true,
+  }),
+  updateProfile: endpoint({
+    method: 'PATCH',
+    path: '/v1/profile',
+    body: UpdateProfileRequest,
+    response: ProfileView,
+    auth: true,
+  }),
+  getPlayer: endpoint({
+    method: 'GET',
+    path: '/v1/players/{handle}',
+    params: HandleParams,
+    response: PublicProfileView,
+    auth: false,
+    retrySafe: true,
+  }),
+  getConsents: endpoint({
+    method: 'GET',
+    path: '/v1/me/consents',
+    response: ConsentsView,
+    auth: true,
+    retrySafe: true,
+  }),
+  grantConsent: endpoint({
+    method: 'POST',
+    path: '/v1/me/consents',
+    body: GrantConsentRequest,
+    response: ConsentsView,
+    auth: true,
+    retrySafe: true,
+  }),
+  withdrawConsent: endpoint({
+    method: 'DELETE',
+    path: '/v1/me/consents/{kind}',
+    params: z.object({ kind: RecordableConsentKind }),
+    response: ConsentsView,
+    auth: true,
+    retrySafe: true,
+  }),
+  createReport: endpoint({
+    method: 'POST',
+    path: '/v1/reports',
+    body: CreateReportRequest,
+    response: CreateReportResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+
+  // Games, sessions, stats (Backend PRD §5.3).
+  getGames: endpoint({
+    method: 'GET',
+    path: '/v1/games',
+    response: GamesResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+  getTodayChallenge: endpoint({
+    method: 'GET',
+    path: '/v1/challenges/today',
+    query: TodayChallengeQuery,
+    response: TodayChallengeResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+  createSession: endpoint({
+    method: 'POST',
+    path: '/v1/sessions',
+    body: CreateGameSessionRequest,
+    response: GameSessionView,
+    auth: true,
+    idempotent: true,
+    retrySafe: true,
+  }),
+  getActiveSessions: endpoint({
+    method: 'GET',
+    path: '/v1/sessions/active',
+    response: ActiveGameSessionsResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  getSession: endpoint({
+    method: 'GET',
+    path: '/v1/sessions/{id}',
+    params: SessionIdParams,
+    response: GameSessionView,
+    auth: true,
+    retrySafe: true,
+  }),
+  submitGuess: endpoint({
+    method: 'POST',
+    path: '/v1/sessions/{id}/guesses',
+    params: SessionIdParams,
+    // `clientGuessId` makes a resend return the original result.
+    body: GuessRequest,
+    response: GuessResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  getMyStats: endpoint({
+    method: 'GET',
+    path: '/v1/stats/me',
+    query: StatsQuery,
+    response: StatsView,
+    auth: true,
+    retrySafe: true,
+  }),
+
+  // Subscriptions (Backend PRD §11).
+  getEntitlements: endpoint({
+    method: 'GET',
+    path: '/v1/me/entitlements',
+    response: EntitlementsView,
+    auth: true,
+    retrySafe: true,
+  }),
+} as const satisfies Record<string, Endpoint>;
+
+export type Endpoints = typeof ENDPOINTS;
+export type EndpointName = keyof Endpoints;
