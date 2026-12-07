@@ -58,5 +58,36 @@
     "notFoundTitle": "Page not found",
     "notFoundBody": "That page doesn't exist.",
     "home": "Back to start"
+  },
+  "auth": {
+    "connecting": "Connecting to your wallet…",
+    "retry": "Try again",
+    "networkTitle": "Wrong network",
+    "networkMainnet": "Wordplay runs on Celo. In MiniPay, turn off “Use Testnet” in Developer settings, then come back.",
+    "networkTestnet": "This test version runs on Celo Sepolia. In MiniPay, turn on “Use Testnet” in Developer settings, then come back.",
+    "proofTitle": "Confirm it's you",
+    "proofBody": "Confirm it's you on this device. You'll pay a tiny network fee (about $0.001).",
+    "proofConfirm": "Confirm",
+    "proofSending": "Confirm in your wallet…",
+    "proofConfirming": "Confirming on the network…",
+    "proofTx": "Transaction",
+    "proofFailures": {
+      "rejected": "You cancelled the confirmation. Tap Confirm to try again.",
+      "wallet_error": "Your wallet couldn't send the confirmation. Please try again.",
+      "expired": "That confirmation expired. Please try again.",
+      "tx_failed": "The confirmation transaction failed. Please try again.",
+      "proof_mismatch": "We couldn't verify that transaction. Please try again.",
+      "timeout": "This is taking longer than usual. Please try again.",
+      "unavailable": "Confirmation isn't available right now. Please try again later."
+    },
+    "errors": {
+      "wallet_unavailable": "We couldn't reach your wallet. Close and reopen Wordplay in MiniPay.",
+      "connect_rejected": "Wordplay needs your wallet address to sign you in.",
+      "backend_unreachable": "Can't reach Wordplay right now. Check your connection.",
+      "maintenance": "Wordplay is under maintenance. Please try again soon.",
+      "rate_limited": "Too many attempts. Please wait a moment and try again.",
+      "account_inactive": "This account isn't active. Please contact support.",
+      "unknown": "Something went wrong."
+    }
   }
 }

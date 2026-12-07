@@ -8,5 +8,7 @@ declare namespace NodeJS {
     readonly NEXT_PUBLIC_WEBAPP_URL?: string;
     readonly NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL?: string;
     readonly NEXT_PUBLIC_OPERATOR_NAME?: string;
+    readonly NEXT_PUBLIC_ALLOW_INJECTED_WALLETS?: string;
+    readonly NEXT_PUBLIC_PROOF_FEE_CURRENCY?: string;
   }
 }

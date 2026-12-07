@@ -4,6 +4,6 @@ import { placeholderParams, stubPage } from '../../../components/stub-page';
 export const dynamicParams = false;
 export const generateStaticParams = placeholderParams('orderId');
 
-const stub = stubPage('checkout');
+const stub = stubPage('checkout', { auth: true });
 export const generateMetadata = stub.generateMetadata;
 export default stub.Page;
