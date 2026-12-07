@@ -178,6 +178,10 @@ export const consents = pgTable(
   },
   (t) => [
     index('consents_player_id_kind_idx').on(t.playerId, t.kind),
+    // One active grant per document version: re-accepting the same version is a no-op.
+    uniqueIndex('consents_active_version_key')
+      .on(t.playerId, t.kind, t.version)
+      .where(sql`${t.revokedAt} is null`),
     check('consents_kind_check', sql.raw(`kind in (${sqlList(CONSENT_KINDS)})`)),
   ],
 );
