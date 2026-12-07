@@ -20,6 +20,7 @@ const config = {
   APP_VERSION: 'abc1234',
   ALLOWED_ORIGINS: ['http://localhost:3000'],
   COOKIE_DOMAIN: 'localhost',
+  TRUST_PROXY: 0,
 };
 /** No session is ever valid: session behaviour is covered against Postgres (integration). */
 const noSessions: SessionAuthenticator = {
@@ -205,6 +206,10 @@ describe('openapi', () => {
       '/health/ready',
       '/v1/auth/session',
       '/v1/auth/logout',
+      '/v1/auth/minipay/session',
+      '/v1/auth/minipay/proof/challenge',
+      '/v1/auth/minipay/proof/complete',
+      '/v1/auth/minipay/proof/{challengeId}',
     ]);
   });
 

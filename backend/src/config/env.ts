@@ -1,4 +1,4 @@
-import { ChainId } from '@wordplay/schemas';
+import { Address, ChainId } from '@wordplay/schemas';
 import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
@@ -45,6 +45,11 @@ export const EnvSchema = z
     APP_VERSION: z.string().min(1).default('dev'),
     PROCESS_TYPE: z.enum(['api', 'worker', 'indexer']).default('api'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    /**
+     * Reverse-proxy hops in front of the API (Express `trust proxy`). 0 = use the socket
+     * address. Wrong values let clients spoof their IP for rate limits: verify per host.
+     */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
     PUBLIC_API_ORIGIN: origin,
     ALLOWED_ORIGINS: originList,
     COOKIE_DOMAIN: z.string().min(1),
@@ -62,6 +67,15 @@ export const EnvSchema = z
     /** Minimum gap between sliding-expiry writes for one session (limits DB writes). */
     SESSION_TOUCH_SECONDS: z.coerce.number().int().min(0).default(300),
     CHAIN_ID: z.coerce.number().pipe(ChainId),
+    /** Deployed `WalletProof` (M3-0). Unset → challenge endpoints answer CHAIN_UNAVAILABLE. */
+    WALLET_PROOF_ADDRESS: Address.optional(),
+    /** Wallet-proof challenge lifetime (Backend PRD §6.2: 10 minutes). */
+    PROOF_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(60).default(600),
+    /** `wp_device` cookie lifetime (Backend PRD §5.1: 400 days, the browser maximum). */
+    DEVICE_COOKIE_MAX_AGE_DAYS: z.coerce.number().int().min(1).max(400).default(400),
+    /** Auth attempts per minute (Backend PRD §6.1: 10 per IP, 5 per address). */
+    AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).default(10),
+    AUTH_RATE_LIMIT_PER_ADDRESS: z.coerce.number().int().min(1).default(5),
     DAILY_TZ: timeZone.default('UTC'),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])

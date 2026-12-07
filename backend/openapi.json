@@ -149,6 +149,234 @@
           "expiresAt",
           "csrfToken"
         ]
+      },
+      "AuthSessionResponse": {
+        "type": "object",
+        "properties": {
+          "player": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nickname": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "handle",
+              "nickname"
+            ]
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "minipay",
+                  "web",
+                  "admin"
+                ]
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "csrfToken": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "channel",
+              "expiresAt",
+              "csrfToken"
+            ]
+          },
+          "isNewPlayer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "player",
+          "session",
+          "isNewPlayer"
+        ]
+      },
+      "MiniPaySessionRequest": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  42220
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  11142220
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "address",
+          "chainId"
+        ]
+      },
+      "ProofChallengeResponse": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challenge": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "contract": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  42220
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  11142220
+                ]
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "challengeId",
+          "challenge",
+          "contract",
+          "chainId",
+          "expiresAt"
+        ]
+      },
+      "ProofChallengeRequest": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "chainId": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  42220
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  11142220
+                ]
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "device_proof",
+              "link_wallet"
+            ]
+          },
+          "linkCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "address",
+          "chainId",
+          "purpose"
+        ]
+      },
+      "ProofCompleteResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirming"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ProofCompleteRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "txHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          }
+        },
+        "required": [
+          "challengeId",
+          "txHash"
+        ]
+      },
+      "ProofStatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "failed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "expired",
+              "tx_failed",
+              "proof_mismatch"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
       }
     },
     "parameters": {}
@@ -287,6 +515,251 @@
           },
           "403": {
             "description": "FORBIDDEN (CSRF or Origin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/minipay/session": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign in from MiniPay (address claim + wp_device cookie)",
+        "description": "Requires an allowed Origin header. New address → new player and wp_device cookie. Known address → session only with that wallet's device credential, else 409 PROOF_REQUIRED with details.challengeEndpoint. Limits: per IP and per address per minute.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MiniPaySessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; wp_session + wp_csrf (and wp_device for new players) set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (incl. wrong chain)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (Origin, or account not active)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PROOF_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/minipay/proof/challenge": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Get a WalletProof challenge",
+        "description": "Requires an allowed Origin header. Sets a fresh wp_device cookie that binds the challenge to this browser.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProofChallengeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Send WalletProof.prove(challenge) to contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProofChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CHAIN_UNAVAILABLE (WalletProof not deployed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/minipay/proof/complete": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Submit the proof transaction hash",
+        "description": "Requires an allowed Origin header. Only the browser holding the challenge's wp_device cookie.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProofCompleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Verification started; poll the status endpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProofCompleteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT (expired or already used)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CHAIN_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/minipay/proof/{challengeId}": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Poll a wallet proof",
+        "description": "Only the browser holding the challenge's wp_device cookie; others get 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "challengeId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proof status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProofStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
             "content": {
               "application/json": {
                 "schema": {

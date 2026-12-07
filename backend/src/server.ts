@@ -1,9 +1,8 @@
-import { createApp } from './app.ts';
+import { createApiApp } from './api.ts';
 import { ConfigError, loadConfig, type Config } from './config/env.ts';
 import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
 import { createRedis } from './infra/redis.ts';
-import { SessionService } from './modules/identity/session.service.ts';
 import type { Logger } from 'pino';
 
 async function startApi(config: Config, logger: Logger): Promise<void> {
@@ -17,19 +16,15 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     logger.error({ err }, 'redis connection failed at boot');
   });
 
-  const app = createApp({
+  const app = createApiApp({
     config,
     logger,
+    db,
+    redis,
     readiness: {
       database: () => pool.query('select 1'),
       redis: () => redis.ping(),
     },
-    sessions: new SessionService({
-      db,
-      secret: config.SESSION_SECRET,
-      ttlSeconds: config.SESSION_TTL_SECONDS,
-      touchSeconds: config.SESSION_TOUCH_SECONDS,
-    }),
   });
 
   const server = app.listen(config.PORT, () => {

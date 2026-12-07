@@ -1,4 +1,10 @@
-import { CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE, type SessionChannel } from '@wordplay/schemas';
+import {
+  CSRF_COOKIE,
+  CSRF_HEADER,
+  DEVICE_COOKIE,
+  SESSION_COOKIE,
+  type SessionChannel,
+} from '@wordplay/schemas';
 import type { CookieOptions, Request, RequestHandler, Response } from 'express';
 import type { AuthSession, SessionAuthenticator } from '../modules/identity/session.service.ts';
 import { safeEqual } from '../modules/identity/session-tokens.ts';
@@ -30,6 +36,24 @@ export function setSessionCookies(
   const base = { ...baseCookie(settings), expires: values.expiresAt };
   res.cookie(SESSION_COOKIE, values.token, { ...base, httpOnly: true });
   res.cookie(CSRF_COOKIE, values.csrfToken, { ...base, httpOnly: false });
+}
+
+/** `wp_device`: httpOnly, long-lived device credential (Backend PRD §5.1). */
+export function setDeviceCookie(
+  res: Response,
+  settings: CookieSettings,
+  credential: string,
+  maxAgeDays: number,
+): void {
+  res.cookie(DEVICE_COOKIE, credential, {
+    ...baseCookie(settings),
+    httpOnly: true,
+    maxAge: maxAgeDays * 24 * 60 * 60 * 1000,
+  });
+}
+
+export function readDeviceCookie(req: Request): string | undefined {
+  return readCookie(req, DEVICE_COOKIE);
 }
 
 export function clearSessionCookies(res: Response, settings: CookieSettings): void {

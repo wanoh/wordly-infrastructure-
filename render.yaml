@@ -49,6 +49,10 @@ envVarGroups:
         value: staging
       - key: PROCESS_TYPE
         value: api
+      # One proxy hop (Render's load balancer). Render does not document its forwarding
+      # headers: verified empirically on staging (DECISIONS_LOG M2-2).
+      - key: TRUST_PROXY
+        value: '1'
       # Update these if Render assigns a different hostname, and when the MiniPay app
       # gets its staging URL (M3-1) / the custom domains from M0-6 exist.
       - key: PUBLIC_API_ORIGIN

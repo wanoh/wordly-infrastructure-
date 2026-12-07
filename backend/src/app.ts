@@ -1,7 +1,7 @@
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from './config/env.ts';
@@ -14,19 +14,31 @@ import { authRouter } from './modules/identity/auth.routes.ts';
 import type { SessionAuthenticator } from './modules/identity/session.service.ts';
 
 export interface AppDependencies {
-  config: Pick<Config, 'DEPLOY_ENV' | 'ALLOWED_ORIGINS' | 'APP_VERSION' | 'COOKIE_DOMAIN'>;
+  config: Pick<
+    Config,
+    'DEPLOY_ENV' | 'ALLOWED_ORIGINS' | 'APP_VERSION' | 'COOKIE_DOMAIN' | 'TRUST_PROXY'
+  >;
   logger: Logger;
   /** Fatal readiness probes, e.g. `{ database, redis }`. */
   readiness: Readonly<Record<string, ReadinessCheck>>;
   sessions: SessionAuthenticator;
+  /** Feature routers mounted under `/v1` (composed in api.ts). */
+  v1Routers?: readonly Router[];
 }
 
-export function createApp({ config, logger, readiness, sessions }: AppDependencies): Express {
+export function createApp({
+  config,
+  logger,
+  readiness,
+  sessions,
+  v1Routers = [],
+}: AppDependencies): Express {
   const app = express();
   // Contract checks stay on everywhere except production (staging included).
   const production = config.DEPLOY_ENV === 'production';
   app.set('validateResponses', !production);
   app.set('query parser', 'simple');
+  app.set('trust proxy', config.TRUST_PROXY);
 
   app.use(requestContext(logger));
   app.use(helmet());
@@ -58,6 +70,7 @@ export function createApp({ config, logger, readiness, sessions }: AppDependenci
     });
   }
   v1.use(authRouter(sessions, cookies));
+  for (const router of v1Routers) v1.use(router);
   app.use('/v1', v1);
 
   app.use(notFoundHandler);
