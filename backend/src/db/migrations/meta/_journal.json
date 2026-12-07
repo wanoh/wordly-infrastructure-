@@ -43,6 +43,13 @@
       "when": 1796606678581,
       "tag": "0005_sessions_guesses_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796642014151,
+      "tag": "0006_plans_subscriptions",
+      "breakpoints": true
     }
   ]
 }
