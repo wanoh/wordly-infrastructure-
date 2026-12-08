@@ -6,8 +6,7 @@ import type { GameKey } from '@wordplay/ui';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { api } from '../api/client';
 import { track } from '../analytics/track';
-import { gameKeys } from '../data/games';
-import { queryClient } from '../data/query';
+import { invalidateProgress } from '../data/games';
 import { ENDED, gameError, gameReducer, guessNotice, initialGameState } from './state';
 
 /** Resend delays after a lost connection; the last one repeats (MiniPay PRD §5 `reconnecting`). */
@@ -71,8 +70,8 @@ export function useGame(options: {
         name: 'game_started',
         props: { mode, resumed: session.guesses.length > 0 || session.status !== 'active' },
       });
-      if (mode === 'practice')
-        void queryClient.invalidateQueries({ queryKey: gameKeys.entitlements });
+      // Home: the puzzle is now open, and practice may have used one of today's allowance.
+      invalidateProgress(game.id);
     } catch (err) {
       dispatch({ type: 'failed', error: gameError(err) });
     }
@@ -127,8 +126,7 @@ export function useGame(options: {
               attempts: response.attemptNo,
             },
           });
-          if (gameId !== undefined)
-            void queryClient.invalidateQueries({ queryKey: gameKeys.stats(gameId) });
+          invalidateProgress(gameId);
         }
       })
       .catch((err: unknown) => {

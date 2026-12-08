@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   Address,
   CreateGameSessionRequest,
+  RecentResult,
+  RecentResultsQuery,
   GuessRequest,
   Bytes32,
   ChainId,
@@ -141,6 +143,35 @@ describe('sessions', () => {
       CreateGameSessionRequest.safeParse({ gameId: 'classic5', mode: 'practice', answer: 'X' })
         .success,
     ).toBe(false);
+  });
+
+  it('recent results carry an outcome but never an answer or guesses', () => {
+    const result = {
+      id: '0190f4a2-5d1e-7c3b-8a9f-0123456789ab',
+      gameId: 'classic5',
+      mode: 'daily',
+      puzzleDate: '2026-12-07',
+      status: 'won',
+      attemptsUsed: 3,
+      maxAttempts: 6,
+      endedAt: '2026-12-07T10:00:00.000Z',
+    };
+    expect(RecentResult.safeParse(result).success).toBe(true);
+    expect(RecentResult.parse({ ...result, answer: 'CRANE', guesses: [] })).not.toHaveProperty(
+      'answer',
+    );
+    expect(RecentResult.safeParse({ ...result, status: 'active' }).success).toBe(false);
+    expect(RecentResult.safeParse({ ...result, mode: 'match' }).success).toBe(false);
+  });
+
+  it('recent results limit is a bounded digit string', () => {
+    expect(RecentResultsQuery.parse({ limit: '5' })).toEqual({ limit: '5' });
+    expect(RecentResultsQuery.parse({ limit: '20' })).toEqual({ limit: '20' });
+    expect(RecentResultsQuery.parse({})).toEqual({});
+    expect(RecentResultsQuery.safeParse({ limit: '0' }).success).toBe(false);
+    expect(RecentResultsQuery.safeParse({ limit: '21' }).success).toBe(false);
+    expect(RecentResultsQuery.safeParse({ limit: '2.5' }).success).toBe(false);
+    expect(RecentResultsQuery.safeParse({ limit: '05' }).success).toBe(false);
   });
 
   it('a guess needs a UUID clientGuessId and bounded input', () => {

@@ -5,6 +5,7 @@ import {
   ErrorEnvelope,
   GameSessionView,
   GuessResponse,
+  RecentResultsResponse,
   StatsView,
   TodayChallengeResponse,
 } from '@wordplay/schemas';
@@ -602,5 +603,64 @@ describe('expiry, streaks and stats (UTC days)', () => {
     });
     expect((await get(p, '/v1/stats/me?gameId=nope_game')).status).toBe(404);
     expect((await request(app).get(`/v1/stats/me?gameId=${GAME_ID}`)).status).toBe(401);
+  });
+});
+
+describe('GET /v1/sessions/recent', () => {
+  it('finished solo results, newest first, outcome only, within the history window', async () => {
+    const p = await newPlayer();
+    const other = await newPlayer();
+    try {
+      // A daily left open on day one expires at reset; a win the next day; a practice loss.
+      clock = new Date('2031-03-16T08:00:00Z');
+      const open = await startDaily(p);
+      clock = new Date('2031-03-17T08:00:00Z');
+      await winDaily(p, 2);
+      clock = new Date('2031-03-17T09:00:00Z');
+      const practice = GameSessionView.parse((await start(p, 'practice')).body);
+      const practiceAnswer = await answerOf(practice.id);
+      for (const w of wrongWords(practiceAnswer, 6)) {
+        expect((await guess(p, practice.id, w)).status).toBe(200);
+      }
+      // An open practice puzzle is not a result.
+      clock = new Date('2031-03-17T10:00:00Z');
+      expect((await start(p, 'practice')).status).toBe(201);
+      await winDaily(other, 1);
+
+      const res = await get(p, '/v1/sessions/recent');
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      const { sessions } = RecentResultsResponse.parse(res.body);
+      expect(sessions.map((s) => [s.mode, s.status, s.attemptsUsed])).toEqual([
+        ['practice', 'lost', 6],
+        ['daily', 'won', 2],
+        ['daily', 'expired', 0],
+      ]);
+      expect(sessions[1]).toMatchObject({ puzzleDate: '2031-03-17', maxAttempts: 6 });
+      expect(sessions[0]).not.toHaveProperty('puzzleDate');
+      expect(sessions[2]).toMatchObject({
+        id: open.view.id,
+        endedAt: '2031-03-17T00:00:00.000Z',
+      });
+      const raw = JSON.stringify(res.body).toUpperCase();
+      expect(raw).not.toContain(practiceAnswer);
+      expect(raw).not.toContain(open.answer);
+      expect(raw).not.toContain('GUESSES');
+
+      const limited = RecentResultsResponse.parse(
+        (await get(p, '/v1/sessions/recent?limit=1')).body,
+      );
+      expect(limited.sessions).toHaveLength(1);
+      expect((await get(p, '/v1/sessions/recent?limit=0')).status).toBe(400);
+      expect((await get(p, '/v1/sessions/recent?limit=21')).status).toBe(400);
+
+      // Explorer `history.days` is 30 (D-15): older results drop out.
+      clock = new Date('2031-04-16T07:00:00Z');
+      const later = RecentResultsResponse.parse((await get(p, '/v1/sessions/recent')).body);
+      expect(later.sessions.map((s) => s.status)).toEqual(['lost', 'won']);
+    } finally {
+      clock = new Date('2031-03-10T09:00:00Z');
+    }
+    expect((await request(app).get('/v1/sessions/recent')).status).toBe(401);
   });
 });

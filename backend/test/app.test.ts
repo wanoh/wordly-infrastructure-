@@ -223,6 +223,7 @@ describe('openapi', () => {
       '/v1/sessions/active',
       '/v1/sessions/{id}',
       '/v1/sessions/{id}/guesses',
+      '/v1/sessions/recent',
       '/v1/stats/me',
     ]);
   });

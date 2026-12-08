@@ -1270,6 +1270,70 @@
         ],
         "additionalProperties": false
       },
+      "RecentResultsResponse": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "gameId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{2,32}$/u"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "daily",
+                    "practice"
+                  ]
+                },
+                "puzzleDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "won",
+                    "lost",
+                    "expired",
+                    "abandoned"
+                  ]
+                },
+                "attemptsUsed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maxAttempts": {
+                  "type": "integer"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "gameId",
+                "mode",
+                "status",
+                "attemptsUsed",
+                "maxAttempts",
+                "endedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sessions"
+        ]
+      },
       "StatsView": {
         "type": "object",
         "properties": {
@@ -2660,6 +2724,62 @@
           },
           "429": {
             "description": "RATE_LIMITED (Retry-After header set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/recent": {
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "summary": "My finished daily and practice results, newest first (outcome only, no answers)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]?$/u"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent results within the plan history window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentResultsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
             "content": {
               "application/json": {
                 "schema": {

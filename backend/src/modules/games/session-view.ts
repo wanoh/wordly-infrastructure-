@@ -4,6 +4,7 @@ import type {
   GameSessionView,
   GuessResponse,
   GuessView,
+  RecentResult,
   StatsLevel,
   StatsView,
 } from '@wordplay/schemas';
@@ -82,5 +83,21 @@ export function toStatsView(
     maxStreak: p.maxStreak,
     ...(p.lastDailyDate !== null && { lastDailyDate: p.lastDailyDate }),
     ...(level !== 'basic' && { guessDistribution: p.guessDistribution }),
+  };
+}
+
+/** "Recent results" entry: outcome only, never guesses or the answer. */
+export function toRecentResult(s: SessionRecord): RecentResult | null {
+  if (s.status === 'active' || s.endedAt === null) return null;
+  if (s.mode !== 'daily' && s.mode !== 'practice') return null;
+  return {
+    id: s.id,
+    gameId: s.gameId,
+    mode: s.mode,
+    ...(s.puzzleDate !== null && { puzzleDate: s.puzzleDate }),
+    status: s.status,
+    attemptsUsed: s.attemptsUsed,
+    maxAttempts: s.maxAttempts,
+    endedAt: s.endedAt.toISOString(),
   };
 }

@@ -233,5 +233,56 @@
         "absent": "not in the word"
       }
     }
+  },
+  "home": {
+    "greeting": "Hi, {name}",
+    "profileLink": "Your profile",
+    "settingsLink": "Settings",
+    "plan": {
+      "explorer": "Explorer",
+      "plus": "Plus",
+      "champion": "Champion"
+    },
+    "planLabel": "Your plan: {plan}. See plans",
+    "gems": "Gems",
+    "gemsSoon": "Coming soon",
+    "daily": {
+      "title": "Daily puzzle",
+      "play": "Play today's puzzle",
+      "continue": "Continue",
+      "progress": "{n} of {max} guesses used",
+      "doneWon": "Solved in {n} of {max}",
+      "doneLost": "Out of guesses",
+      "doneExpired": "Puzzle ended",
+      "done": "Done for today",
+      "nextPuzzle": "Next puzzle in",
+      "newReady": "A new puzzle is ready.",
+      "streak": "Streak {n}",
+      "unavailable": "Today's puzzle isn't available right now."
+    },
+    "practice": {
+      "title": "Practice",
+      "body": "Extra puzzles that don't count towards your streak.",
+      "start": "Practice",
+      "continue": "Continue practice",
+      "left": "{n} left today",
+      "unlimited": "Unlimited",
+      "limit": "You've played all your practice puzzles for today.",
+      "resetsIn": "More practice in",
+      "seePlans": "See plans for more practice"
+    },
+    "recent": {
+      "title": "Recent results",
+      "empty": "Your finished puzzles will show here.",
+      "daily": "Daily · {date}",
+      "practice": "Practice · {date}",
+      "won": "Solved in {n}/{max}",
+      "lost": "Out of guesses",
+      "expired": "Missed",
+      "abandoned": "Not finished"
+    },
+    "loading": "Loading…",
+    "loadError": "Couldn't load this. Check your connection.",
+    "retry": "Try again"
   }
 }

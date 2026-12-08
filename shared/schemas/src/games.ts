@@ -95,6 +95,40 @@ export type GameSessionView = z.output<typeof GameSessionView>;
 export const ActiveGameSessionsResponse = z.object({ sessions: z.array(GameSessionView) });
 export type ActiveGameSessionsResponse = z.output<typeof ActiveGameSessionsResponse>;
 
+/** Most results `GET /v1/sessions/recent` returns. */
+export const RECENT_RESULTS_MAX = 20;
+
+/** `limit` stays a digit string (query values are strings on the wire); 1…max. */
+export const RecentResultsQuery = z.object({
+  limit: z
+    .string()
+    .regex(/^[1-9][0-9]?$/u)
+    .refine((v) => Number(v) <= RECENT_RESULTS_MAX, `At most ${String(RECENT_RESULTS_MAX)}`)
+    .optional(),
+});
+export type RecentResultsQuery = z.output<typeof RecentResultsQuery>;
+
+/**
+ * One finished daily or practice session for "recent results". Outcome only: no guesses
+ * and no answer, so a list on screen never gives a puzzle away.
+ */
+export const RecentResult = z.object({
+  id: Uuid,
+  gameId: GameId,
+  mode: SoloMode,
+  /** Daily sessions only. */
+  puzzleDate: z.iso.date().optional(),
+  status: GameSessionStatus.exclude(['active']),
+  attemptsUsed: z.int().min(0),
+  maxAttempts: z.int(),
+  endedAt: IsoDateTime,
+});
+export type RecentResult = z.output<typeof RecentResult>;
+
+/** Newest first, within the plan's `history.days` window. `Cache-Control: private, no-store`. */
+export const RecentResultsResponse = z.object({ sessions: z.array(RecentResult) });
+export type RecentResultsResponse = z.output<typeof RecentResultsResponse>;
+
 /** Raw input is normalized server-side by the game engine. */
 export const GuessRequest = z.strictObject({
   guess: z.string().min(1).max(32),

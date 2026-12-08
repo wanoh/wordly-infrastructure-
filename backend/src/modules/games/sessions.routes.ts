@@ -4,6 +4,8 @@ import {
   GameSessionView,
   GuessRequest,
   GuessResponse,
+  RecentResultsQuery,
+  RecentResultsResponse,
   StatsQuery,
   StatsView,
   Uuid,
@@ -25,6 +27,9 @@ export interface SessionsRouterOptions {
   limiter: RateLimiter;
   limits: { guessesPerMinute: number };
 }
+
+/** Results returned when the client asks for no particular number. */
+const RECENT_RESULTS_DEFAULT = 5;
 
 const byPlayer = (req: Request) => req.auth?.playerId;
 
@@ -56,10 +61,20 @@ export function sessionsRouter(options: SessionsRouterOptions): Router {
     sendJson(res, GameSessionView, outcome.body, outcome.status);
   });
 
-  // Registered before `/sessions/:id` so "active" is not taken for an id.
+  // Registered before `/sessions/:id` so "active" and "recent" are not taken for ids.
   router.get('/sessions/active', auth, async (req, res) => {
     sendJson(res, ActiveGameSessionsResponse, {
       sessions: await service.active(authOf(req).playerId),
+    });
+  });
+
+  router.get('/sessions/recent', auth, async (req, res) => {
+    const { limit } = RecentResultsQuery.parse(req.query);
+    sendJson(res, RecentResultsResponse, {
+      sessions: await service.recent(
+        authOf(req).playerId,
+        limit === undefined ? RECENT_RESULTS_DEFAULT : Number(limit),
+      ),
     });
   });
 
