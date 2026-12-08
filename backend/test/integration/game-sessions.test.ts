@@ -647,7 +647,9 @@ describe('GET /v1/sessions/recent', () => {
       expect(raw).not.toContain(open.answer);
       expect(raw).not.toContain('GUESSES');
 
-      const limited = RecentResultsResponse.parse((await get(p, '/v1/sessions/recent?limit=1')).body);
+      const limited = RecentResultsResponse.parse(
+        (await get(p, '/v1/sessions/recent?limit=1')).body,
+      );
       expect(limited.sessions).toHaveLength(1);
       expect((await get(p, '/v1/sessions/recent?limit=0')).status).toBe(400);
       expect((await get(p, '/v1/sessions/recent?limit=21')).status).toBe(400);
