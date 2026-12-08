@@ -1,8 +1,10 @@
 import {
   EntitlementsView,
+  LIMIT_FEATURE_KEYS,
   type FeatureKey,
   type Features,
   type LimitFeatureKey,
+  type LimitUsageView,
   type PlanId,
 } from '@wordplay/schemas';
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
@@ -32,6 +34,8 @@ export interface Entitlements {
     playerId: string,
     key: LimitFeatureKey,
   ): Promise<LimitUsage>;
+  /** Today's use of every daily allowance (read fresh, not cached). */
+  usage(playerId: string): Promise<Record<LimitFeatureKey, LimitUsageView>>;
 }
 
 export interface EntitlementsServiceOptions {
@@ -128,6 +132,31 @@ export class EntitlementsService implements Entitlements {
       .returning({ count: usageCounters.count });
     if (row === undefined) throw refuse();
     return { used: row.count, limit };
+  }
+
+  async usage(playerId: string): Promise<Record<LimitFeatureKey, LimitUsageView>> {
+    const { features } = await this.get(playerId);
+    const now = this.#now();
+    const rows = await this.#db
+      .select({ key: usageCounters.featureKey, count: usageCounters.count })
+      .from(usageCounters)
+      .where(
+        and(
+          eq(usageCounters.playerId, playerId),
+          eq(usageCounters.periodKey, puzzleDateFor(now, this.#tz)),
+          inArray(usageCounters.featureKey, [...LIMIT_FEATURE_KEYS]),
+        ),
+      );
+    const resetsAt = nextResetAt(now, this.#tz).toISOString();
+    const usageOf = (key: LimitFeatureKey): LimitUsageView => ({
+      used: rows.find((r) => r.key === key)?.count ?? 0,
+      limit: features[key],
+      resetsAt,
+    });
+    return {
+      'practice.daily_limit': usageOf('practice.daily_limit'),
+      'rooms.create_daily_limit': usageOf('rooms.create_daily_limit'),
+    };
   }
 
   async #compute(playerId: string): Promise<{ view: EntitlementsView; changesAt: Date | null }> {

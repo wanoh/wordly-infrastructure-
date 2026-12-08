@@ -49,6 +49,11 @@ export const miniPayWalletSafety = {
             importNames: ['signMessage', 'signTypedData'],
             message: signingMessage,
           },
+          {
+            // CLAUDE.md rule 1: clients never evaluate guesses. Only the share helper.
+            name: '@wordplay/game-engine',
+            message: 'Frontends import only @wordplay/game-engine/share (Shared PRD §1).',
+          },
         ],
         patterns: [
           ...noEthersImports.patterns,

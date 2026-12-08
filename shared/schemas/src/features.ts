@@ -66,3 +66,25 @@ export const EntitlementsView = z.object({
   features: Features,
 });
 export type EntitlementsView = z.output<typeof EntitlementsView>;
+
+/** Today's use of one daily allowance. Periods are puzzle dates in `DAILY_TZ`. */
+export const LimitUsageView = z.object({
+  used: z.int().min(0),
+  /** `null` = unlimited. */
+  limit: DailyLimit,
+  /** When the count starts again (the next daily reset). */
+  resetsAt: z.iso.datetime({ offset: true }),
+});
+export type LimitUsageView = z.output<typeof LimitUsageView>;
+
+/**
+ * `GET /v1/me/entitlements`: the entitlements plus today's usage of each daily allowance,
+ * so clients can show "3 practice puzzles left today". Usage is read fresh, never cached.
+ */
+export const MyEntitlementsView = EntitlementsView.extend({
+  usage: z.object({
+    'practice.daily_limit': LimitUsageView,
+    'rooms.create_daily_limit': LimitUsageView,
+  }),
+});
+export type MyEntitlementsView = z.output<typeof MyEntitlementsView>;

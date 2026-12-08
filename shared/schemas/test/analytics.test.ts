@@ -52,3 +52,26 @@ describe('auth analytics', () => {
     ).toBe(false);
   });
 });
+
+describe('gameplay events', () => {
+  it('accepts mode/result/attempts only', () => {
+    expect(
+      AnalyticsEvent.safeParse({
+        name: 'game_finished',
+        props: { mode: 'daily', result: 'won', attempts: 3 },
+      }).success,
+    ).toBe(true);
+    expect(
+      AnalyticsEvent.safeParse({
+        name: 'game_finished',
+        props: { mode: 'daily', result: 'won', attempts: 3, answer: 'CRANE' },
+      }).success,
+    ).toBe(false);
+    expect(
+      AnalyticsEvent.safeParse({
+        name: 'result_shared',
+        props: { mode: 'practice', method: 'clipboard' },
+      }).success,
+    ).toBe(true);
+  });
+});

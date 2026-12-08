@@ -5,7 +5,7 @@ import {
   CreateGameSessionRequest,
   CreateReportRequest,
   CreateReportResponse,
-  EntitlementsView,
+  MyEntitlementsView,
   GameSessionView,
   GamesResponse,
   GrantConsentRequest,
@@ -247,7 +247,7 @@ export const ENDPOINTS = {
   getEntitlements: endpoint({
     method: 'GET',
     path: '/v1/me/entitlements',
-    response: EntitlementsView,
+    response: MyEntitlementsView,
     auth: true,
     retrySafe: true,
   }),

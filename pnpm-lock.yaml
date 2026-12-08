@@ -178,6 +178,9 @@ importers:
       '@wordplay/contracts':
         specifier: workspace:*
         version: link:../shared/contracts
+      '@wordplay/game-engine':
+        specifier: workspace:*
+        version: link:../shared/game-engine
       '@wordplay/schemas':
         specifier: workspace:*
         version: link:../shared/schemas

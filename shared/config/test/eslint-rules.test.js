@@ -40,6 +40,7 @@ describe('miniPay wallet-safety rules', () => {
     "await provider.request({ method: 'eth_signTypedData_v4', params: [] });",
     "import { Wallet } from 'ethers';",
     "import { RainbowKitProvider } from '@rainbow-me/rainbowkit';",
+    "import { applyGuess } from '@wordplay/game-engine';",
   ])('rejects: %s', async (code) => {
     expect(await lint(code, miniPayWalletSafety)).not.toEqual([]);
   });
@@ -48,6 +49,7 @@ describe('miniPay wallet-safety rules', () => {
     "import { useAccount, useWriteContract } from 'wagmi';",
     "import { writeContract } from 'viem/actions';",
     'await walletClient.writeContract({ address, abi, functionName: "prove", args: [c] });',
+    "import { formatShareText } from '@wordplay/game-engine/share';",
   ])('allows: %s', async (code) => {
     expect(await lint(code, miniPayWalletSafety)).toEqual([]);
   });
