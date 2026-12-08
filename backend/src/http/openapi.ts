@@ -7,6 +7,8 @@ import {
   GameSessionView,
   GuessRequest,
   GuessResponse,
+  RecentResultsQuery,
+  RecentResultsResponse,
   IDEMPOTENCY_HEADER,
   StatsQuery,
   StatsView,
@@ -480,6 +482,23 @@ export function buildOpenApiDocument(): OpenApiDocument {
       409: errorResponse('SESSION_FINISHED'),
       422: errorResponse('NOT_IN_WORD_LIST or INVALID_GUESS_LENGTH'),
       429: rateLimited,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/sessions/recent',
+    tags: ['games'],
+    summary: 'My finished daily and practice results, newest first (outcome only, no answers)',
+    ...authed,
+    request: { query: RecentResultsQuery },
+    responses: {
+      200: {
+        description: 'Recent results within the plan history window',
+        content: json(RecentResultsResponse.meta({ id: 'RecentResultsResponse' })),
+      },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
     },
   });
 

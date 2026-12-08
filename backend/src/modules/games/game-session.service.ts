@@ -5,10 +5,11 @@ import type {
   GuessRequest,
   GuessResponse,
   GuessView,
+  RecentResult,
   StatsLevel,
   StatsView,
 } from '@wordplay/schemas';
-import { and, asc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import {
   dailyChallenges,
   gameSessions,
@@ -25,6 +26,7 @@ import { pickPracticeWord, practiceExcludedDates } from './practice.ts';
 import {
   toGameSessionView,
   toGuessResponse,
+  toRecentResult,
   toStatsView,
   type SessionRecord,
 } from './session-view.ts';
@@ -227,6 +229,35 @@ export class GameSessionService {
         .where(and(eq(gameSessions.playerId, playerId), eq(gameSessions.status, 'active')))
         .orderBy(asc(gameSessions.startedAt));
       return Promise.all(rows.map((row) => this.#view(tx, row)));
+    });
+  }
+
+  /**
+   * `GET /sessions/recent`: finished daily and practice sessions, newest first, ended within
+   * the plan's `history.days`. Applies due expiries first so a missed daily shows up.
+   */
+  async recent(playerId: string, limit: number): Promise<RecentResult[]> {
+    const days = await this.#entitlements.feature(playerId, 'history.days');
+    return this.#db.transaction(async (tx) => {
+      await this.#expireDue(tx, playerId);
+      const since = new Date(this.#now().getTime() - days * 86_400_000);
+      const rows = await tx
+        .select({ session: gameSessions, puzzleDate: dailyChallenges.puzzleDate })
+        .from(gameSessions)
+        .leftJoin(dailyChallenges, eq(dailyChallenges.id, gameSessions.dailyChallengeId))
+        .where(
+          and(
+            eq(gameSessions.playerId, playerId),
+            inArray(gameSessions.mode, ['daily', 'practice']),
+            ne(gameSessions.status, 'active'),
+            gte(gameSessions.endedAt, since),
+          ),
+        )
+        .orderBy(desc(gameSessions.endedAt), desc(gameSessions.id))
+        .limit(limit);
+      return rows.flatMap(
+        (row) => toRecentResult({ ...row.session, puzzleDate: row.puzzleDate }) ?? [],
+      );
     });
   }
 
