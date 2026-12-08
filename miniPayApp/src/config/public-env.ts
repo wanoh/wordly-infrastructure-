@@ -4,6 +4,10 @@ const origin = z.url().refine((value) => new URL(value).origin === value, {
   error: 'must be a bare origin like https://api.example.com (no path or trailing slash)',
 });
 const httpsUrl = z.url({ protocol: /^https$/u });
+const hostUrl = (hosts: readonly string[]) =>
+  httpsUrl.refine((value) => hosts.includes(new URL(value).hostname), {
+    error: `must be an https link on ${hosts.join(' or ')}`,
+  });
 
 /**
  * Public, build-time configuration (CLAUDE.md rule 7: nothing commercial or environment-
@@ -23,6 +27,14 @@ export const PublicEnvSchema = z
     NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: httpsUrl,
     /** The operating entity shown in the footer (MiniPay PRD §1.12: "not MiniPay"). */
     NEXT_PUBLIC_OPERATOR_NAME: z.string().trim().min(1).max(80),
+    /** Support contacts on /support (MiniPay PRD §4, listing §13). At least one in production. */
+    NEXT_PUBLIC_SUPPORT_EMAIL: z.email().max(120).optional(),
+    NEXT_PUBLIC_SUPPORT_TELEGRAM_URL: hostUrl(['t.me']).optional(),
+    NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: hostUrl([
+      'wa.me',
+      'api.whatsapp.com',
+      'chat.whatsapp.com',
+    ]).optional(),
     /**
      * Accept injected wallets other than MiniPay (desktop testing with a browser wallet).
      * Never in production: the app targets MiniPay only (MINI-001).
@@ -57,6 +69,18 @@ export const PublicEnvSchema = z
         message: 'must be false in production (MiniPay only)',
       });
     }
+    if (
+      env.NEXT_PUBLIC_DEPLOY_ENV === 'production' &&
+      env.NEXT_PUBLIC_SUPPORT_EMAIL === undefined &&
+      env.NEXT_PUBLIC_SUPPORT_TELEGRAM_URL === undefined &&
+      env.NEXT_PUBLIC_SUPPORT_WHATSAPP_URL === undefined
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NEXT_PUBLIC_SUPPORT_EMAIL'],
+        message: 'production needs at least one support contact (email, Telegram or WhatsApp)',
+      });
+    }
     if (env.NEXT_PUBLIC_DEPLOY_ENV === 'production' && env.NEXT_PUBLIC_CHAIN_ID !== 42220) {
       ctx.addIssue({
         code: 'custom',
@@ -77,6 +101,9 @@ export function parsePublicEnv(env: Readonly<Record<string, string | undefined>>
   throw new Error(`Invalid miniPayApp configuration:\n${lines.join('\n')}`);
 }
 
+/** An empty optional variable (`NAME=` in an env file) counts as not set. */
+const unsetIfBlank = (value: string | undefined) => (value === '' ? undefined : value);
+
 let cached: PublicEnv | undefined;
 
 /**
@@ -92,6 +119,9 @@ export function publicEnv(): PublicEnv {
     NEXT_PUBLIC_WEBAPP_URL: process.env.NEXT_PUBLIC_WEBAPP_URL,
     NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL: process.env.NEXT_PUBLIC_MINIPAY_DOWNLOAD_URL,
     NEXT_PUBLIC_OPERATOR_NAME: process.env.NEXT_PUBLIC_OPERATOR_NAME,
+    NEXT_PUBLIC_SUPPORT_EMAIL: unsetIfBlank(process.env.NEXT_PUBLIC_SUPPORT_EMAIL),
+    NEXT_PUBLIC_SUPPORT_TELEGRAM_URL: unsetIfBlank(process.env.NEXT_PUBLIC_SUPPORT_TELEGRAM_URL),
+    NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: unsetIfBlank(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_URL),
     NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: process.env.NEXT_PUBLIC_ALLOW_INJECTED_WALLETS,
     NEXT_PUBLIC_PROOF_FEE_CURRENCY: process.env.NEXT_PUBLIC_PROOF_FEE_CURRENCY,
   });

@@ -1,5 +1,5 @@
-import { stubPage } from '../../../components/stub-page';
+import { legalPage } from '../../../legal/legal-page';
 
-const stub = stubPage('terms');
-export const generateMetadata = stub.generateMetadata;
-export default stub.Page;
+const page = legalPage('terms');
+export const generateMetadata = page.generateMetadata;
+export default page.Page;

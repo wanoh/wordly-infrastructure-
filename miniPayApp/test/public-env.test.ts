@@ -40,8 +40,39 @@ describe('parsePublicEnv', () => {
       'must be false in production',
     ],
     [{ NEXT_PUBLIC_PROOF_FEE_CURRENCY: '0x12' }, 'must be an address'],
+    [{ NEXT_PUBLIC_SUPPORT_EMAIL: 'not-an-email' }, 'NEXT_PUBLIC_SUPPORT_EMAIL'],
+    [{ NEXT_PUBLIC_SUPPORT_TELEGRAM_URL: 'https://evil.example/t.me' }, 'https link on t.me'],
+    [{ NEXT_PUBLIC_SUPPORT_TELEGRAM_URL: 'http://t.me/wordplay' }, 'NEXT_PUBLIC_SUPPORT_TELEGRAM'],
+    [{ NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: 'https://t.me/x' }, 'https link on wa.me'],
+    [
+      {
+        NEXT_PUBLIC_DEPLOY_ENV: 'production',
+        NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com',
+        NEXT_PUBLIC_CHAIN_ID: '42220',
+      },
+      'at least one support contact',
+    ],
   ])('rejects %o', (override, message) => {
     expect(() => parsePublicEnv({ ...base, ...override })).toThrow(message);
+  });
+
+  it('accepts support contacts; production with one contact is valid', () => {
+    expect(
+      parsePublicEnv({
+        ...base,
+        NEXT_PUBLIC_DEPLOY_ENV: 'production',
+        NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com',
+        NEXT_PUBLIC_CHAIN_ID: '42220',
+        NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: 'https://wa.me/15550000000',
+      }),
+    ).toMatchObject({ NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: 'https://wa.me/15550000000' });
+    expect(
+      parsePublicEnv({
+        ...base,
+        NEXT_PUBLIC_SUPPORT_EMAIL: 'help@example.com',
+        NEXT_PUBLIC_SUPPORT_TELEGRAM_URL: 'https://t.me/example',
+      }),
+    ).toMatchObject({ NEXT_PUBLIC_SUPPORT_EMAIL: 'help@example.com' });
   });
 
   it('names missing variables without echoing values', () => {

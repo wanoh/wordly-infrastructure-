@@ -131,6 +131,13 @@ export type PublicProfileView = z.output<typeof PublicProfileView>;
 // endpoint with achievements (M7).
 // ---------------------------------------------------------------------------
 
+/**
+ * Versions of the Terms and Privacy texts the clients ship (`/legal/terms`, `/legal/privacy`).
+ * The backend asks players to accept these by default, so the text a player sees and the
+ * version recorded always match. Bump with any change to the text.
+ */
+export const LEGAL_DOCUMENT_VERSIONS = { terms: 'draft-1', privacy: 'draft-1' } as const;
+
 export const RECORDABLE_CONSENT_KINDS = ['terms', 'privacy', 'analytics'] as const;
 export const RecordableConsentKind = z.enum(RECORDABLE_CONSENT_KINDS);
 export type RecordableConsentKind = z.output<typeof RecordableConsentKind>;

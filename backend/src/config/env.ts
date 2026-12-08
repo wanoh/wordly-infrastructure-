@@ -1,4 +1,4 @@
-import { Address, ChainId } from '@wordplay/schemas';
+import { Address, ChainId, LEGAL_DOCUMENT_VERSIONS } from '@wordplay/schemas';
 import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
@@ -82,9 +82,12 @@ export const EnvSchema = z
     /** Auth attempts per minute (Backend PRD §6.1: 10 per IP, 5 per address). */
     AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).default(10),
     AUTH_RATE_LIMIT_PER_ADDRESS: z.coerce.number().int().min(1).default(5),
-    /** Current document versions players must accept (General PRD §6.2). */
-    TERMS_VERSION: z.string().min(1).max(64).default('draft-1'),
-    PRIVACY_VERSION: z.string().min(1).max(64).default('draft-1'),
+    /**
+     * Current document versions players must accept (General PRD §6.2). Default: the
+     * versions the clients ship; override only together with a client release.
+     */
+    TERMS_VERSION: z.string().min(1).max(64).default(LEGAL_DOCUMENT_VERSIONS.terms),
+    PRIVACY_VERSION: z.string().min(1).max(64).default(LEGAL_DOCUMENT_VERSIONS.privacy),
     ANALYTICS_CONSENT_VERSION: z.string().min(1).max(64).default('draft-1'),
     /** UI/profile languages offered (LOOPHOLES L30), comma-separated primary subtags. */
     SUPPORTED_LANGUAGES: z
