@@ -1,0 +1,136 @@
+# miniPayApp device QA (M3-8)
+
+Checks that need a real phone running MiniPay: auto-connect, cookies surviving restarts, the
+device proof, network switching, offline, and the screens on a small display. Run it on one
+Android and one iOS phone and record the results below.
+
+**Done when** (Implementation Plan M3-8): MINI-001…006 and MINI-011 pass on device, and D-01
+is answered by the MiniPay team.
+
+MiniPay docs checked 2026-12-08: <https://docs.minipay.xyz/getting-started/test-in-minipay.html>,
+<https://docs.minipay.xyz/getting-started/submit-your-miniapp.html>.
+
+> **Public repo.** Never paste a wallet address, transaction hash, tunnel URL, cookie or
+> token into this file. The `/dev/qa` report leaves them out on purpose.
+
+---
+
+## 1. Why one origin
+
+Session cookies are `SameSite=Lax` (Backend PRD §6), so the app and the API must be on the
+same site. Render's `*.onrender.com` is its own site, so a phone build that points at the
+Render staging API cannot sign in. For QA the preview server serves the app **and**
+forwards `/v1/*` and `/health/*` to a local backend. One HTTPS tunnel then serves both from
+the same origin. Production must keep the app and the API on one site as well (for example
+`app.example.com` and `api.example.com` with `COOKIE_DOMAIN=example.com`), which is part of
+D-14.
+
+```
+phone (MiniPay) ──https──▶ ngrok ──▶ preview :3000 ──┬─ static app (out/)
+                                                      └─ /v1, /health ─▶ backend :4000
+```
+
+## 2. One-time setup
+
+1. **ngrok.** The MiniPay docs recommend it, and it is already installed on the QA machine.
+   Sign in and claim the free static domain in the ngrok dashboard (Domains), for example
+   `your-name.ngrok-free.app`. A fixed domain means the app is built once.
+2. **Phone.** Install MiniPay (Android: Play Store; iOS: App Store) and create an account.
+   Then: Settings → About → tap the version number until Developer Mode is confirmed →
+   back to Settings → **Developer Settings** → enable **Developer Mode** and turn on
+   **Use Testnet** (Celo Sepolia, 11142220).
+3. **Testnet funds.** For MINI-011 the wallet needs a little Sepolia stablecoin to pay the
+   network fee. Use the Celo Sepolia faucet linked from docs.celo.org.
+4. **WalletProof on Sepolia (needed for MINI-011 only).** It is not deployed yet. With a
+   funded deployer key:
+   ```sh
+   cd smartContracts
+   pnpm exec hardhat keystore set CELO_SEPOLIA_DEPLOYER_PRIVATE_KEY   # or export it
+   pnpm exec hardhat ignition deploy ignition/modules/WalletProof.ts --network celoSepolia --verify
+   node --experimental-strip-types scripts/record-deployment.ts --chain 11142220 --contract WalletProof
+   pnpm export
+   ```
+   Commit `deployments/11142220.json` and the regenerated manifest. Then set
+   `WALLET_PROOF_ADDRESS` and `CHAIN_RPC_URL` in `backend/.env`.
+
+## 3. Each QA session
+
+Replace `QA_HOST` with your ngrok domain (host only, no `https://`). Use three terminals.
+
+```sh
+# Database and Redis (docker compose), plus reference data, once per machine
+pnpm --filter backend db:migrate && pnpm --filter backend seed:all
+
+# 1. Backend: accept the tunnel origin, set cookies for its host, trust ngrok + preview
+cd backend
+PUBLIC_API_ORIGIN=https://QA_HOST ALLOWED_ORIGINS=https://QA_HOST \
+COOKIE_DOMAIN=QA_HOST TRUST_PROXY=2 pnpm dev
+
+# 2. App: built for the tunnel origin, API on the same origin, served with the API proxy
+cd miniPayApp
+NEXT_PUBLIC_API_ORIGIN=https://QA_HOST pnpm build
+API_PROXY=http://localhost:4000 pnpm start
+
+# 3. Tunnel
+ngrok http --url=https://QA_HOST 3000
+```
+
+Check from the laptop: `https://QA_HOST/health/live` returns `{"status":"ok",…}`.
+
+On the phone: MiniPay → Developer Settings → **Load test page** → `https://QA_HOST` → Load.
+
+- **ngrok warning page.** The free plan shows an ngrok warning page on the first visit.
+  Tap **Visit Site** once; ngrok remembers the choice with a cookie.
+- **`/dev/qa`** (`https://QA_HOST/dev/qa`, not in production builds) shows what the app sees:
+  auth state, chain, whether the server accepts the session, whether the CSRF cookie
+  exists, and an event log (page loads, background/foreground, online/offline, auth
+  changes). The log is stored on the phone, so it survives a reload or a kill and reopen.
+  **Copy report** copies a text summary (no address or handle) to paste into section 5.
+
+## 4. Checklist
+
+Mark each cell ✅ pass, ❌ fail (add a note in section 5) or ⏭️ skipped (with reason).
+
+| # | Check | Steps | Expected | Android | iOS |
+|---|---|---|---|---|---|
+| 1 | **MINI-001** outside MiniPay | Open `https://QA_HOST` in the phone's normal browser (Chrome / Safari) | Landing shows; **Play** leads to `/unsupported` with MiniPay and WebApp links; no crash | | |
+| 2 | **MINI-001/003** first run in MiniPay | Load test page → `https://QA_HOST` | Landing paints first, then signs in on its own. **No Connect button anywhere.** `/dev/qa`: `authenticated`, `new` | | |
+| 3 | **MINI-002** landing speed | Clear MiniPay app data or use a new phone; load the landing | Text visible at once; no blank screen while the wallet loads | | |
+| 4 | **MINI-004** no signing | Go through the whole checklist | MiniPay **never** asks to sign a message. Only check 10 opens a transaction prompt | | |
+| 5 | **MINI-005** onboarding | First run: agree to Terms and Privacy (open both links), pick a nickname, try a taken or rude one | Inline error for bad nicknames; finishing lands on Home | | |
+| 6 | **MINI-006** daily | Home → Play today's puzzle; play to the end; share | Board **and** keyboard fit without scrolling; keys easy to hit; share sheet opens with an emoji grid and no letters | | |
+| 7 | **MINI-006** practice | Home → Practice; play; Play again | "N left today" counts down; Home shows the result | | |
+| 8 | Reload | Pull to refresh, or MiniPay's reload, on Home and mid-game | Still signed in (`returning`); game resumes with the same guesses | | |
+| 9 | Background / restore | Mid-game: switch to another app for 1 min, return; then for 10+ min | Same screen, still signed in; `/dev/qa` log shows `visibility hidden` then `visible`; a guess typed before leaving can still be sent | | |
+| 10 | **Kill + reopen (cookie persistence, L18)** | Close MiniPay fully (swipe away), reopen, Load test page again | **Signed in without a proof prompt.** `/dev/qa`: `authenticated`, `returning`, server session `minipay, expires …`. **If a proof is asked for here, record ❌ and stop: it means cookies are lost (L18, revisit D-01)** | | |
+| 11 | **MINI-011** new device proof | Same wallet on a second phone, or MiniPay → clear app data / reinstall (same account) | "Confirm it's you" screen; tap Confirm → MiniPay transaction prompt with a small network fee → signed in after confirmation. Never starts without the tap | | |
+| 12 | Proof cancelled | Repeat 11 and reject the transaction in MiniPay | Friendly "cancelled" message with Try again; nothing breaks | | |
+| 13 | Network mismatch | Turn **Use Testnet** off, reopen the app | "Wrong network" screen explaining how to switch; no backend sign-in. Turn testnet back on → signs in again | | |
+| 14 | Offline | Airplane mode on Home, then mid-guess; turn it off | Home: "Couldn't load this" + Try again. Mid-guess: "Reconnecting…", and the guess lands **once** when back online | | |
+| 15 | Legal and support | Footer links: Terms, Privacy, Support | Pages open and read well; the operator line says "not MiniPay" | | |
+| 16 | Colour-blind mode | Settings → colour-blind palette on; play a guess | Tiles use the other palette and keep their marks | | |
+| 17 | Sign out | Settings → Sign out → Sign in again | Signed-out screen; signing in again needs no proof on the same phone | | |
+
+## 5. Results
+
+Copy this block once per device.
+
+```
+Date (UTC):
+Tester:
+Phone / OS version:
+MiniPay version:
+Network: Celo Sepolia (Use Testnet on)
+App commit:
+Failures and notes (check # → what happened):
+/dev/qa report after check 10:
+```
+
+### D-01 (BLOCKING M3)
+
+Asked of the MiniPay team: is the device credential + `WalletProof` transaction (General PRD
+§6.3) acceptable, and is there a supported way to verify the connected address without
+message signing?
+
+- Answer and date:
+- Effect on the design:
