@@ -1,0 +1,211 @@
+{
+  "meta": {
+    "version": "Version {version} · Last updated {date}",
+    "draft": "Draft: this text is still being reviewed by our lawyers and may change before Wordplay launches. If it changes, we will ask you to accept the new version.",
+    "contents": "Contents"
+  },
+  "terms": {
+    "version": "draft-1",
+    "updated": "2026-12-08",
+    "intro": "These terms are an agreement between you and {operator}, which runs Wordplay. Please read them before you play. By tapping \"I agree\" you accept them.",
+    "sections": [
+      {
+        "heading": "1. About Wordplay",
+        "body": [
+          "Wordplay is a word game operated by {operator}. It is listed in MiniPay, but it is not made or run by MiniPay or Opera. Questions about Wordplay go to us, not to MiniPay."
+        ]
+      },
+      {
+        "heading": "2. Who can play",
+        "body": [
+          "You must be at least 16 years old to play, and at least 18 to buy anything in Wordplay.",
+          "You must be allowed to use MiniPay and the Celo network where you live."
+        ]
+      },
+      {
+        "heading": "3. Your account and wallet",
+        "body": [
+          "Your Wordplay account is linked to the wallet address MiniPay gives us. We never ask you to sign a message, and we will never ask for your recovery phrase or private key. Anyone who asks for them is not us.",
+          "On a new phone, we may ask you to confirm it is you by sending one small transaction. You pay a small network fee for it, and MiniPay shows the fee before you confirm.",
+          "You are responsible for your phone and your wallet. If you lose access to your wallet, we may not be able to give you your account back."
+        ]
+      },
+      {
+        "heading": "4. Playing fairly",
+        "body": [
+          "Do not use bots, scripts or other tools to play for you, do not use several accounts to get around limits or to win against yourself, and do not take advantage of bugs. Tell us about bugs instead.",
+          "If you break these rules, we may remove results, rewards or items gained that way, or suspend your account."
+        ]
+      },
+      {
+        "heading": "5. Your profile",
+        "body": [
+          "Your nickname, bio and avatar can be seen by other players. Do not use them to insult, threaten or impersonate anyone, or to share links, phone numbers or other contact details.",
+          "Players can report profiles. We may change or remove content that breaks these rules."
+        ]
+      },
+      {
+        "heading": "6. Purchases, passes and gems",
+        "body": [
+          "Playing the daily puzzle is free. Some extras cost money. The price is always shown in the app before you pay, and you pay in a stablecoin from your MiniPay wallet on the Celo network.",
+          "Blockchain payments cannot be reversed. We give you what you bought once the payment is confirmed on the network. If something goes wrong, contact us with the transaction hash and we will look into it.",
+          "Passes last 30 days and do not renew on their own. You choose whether to buy another.",
+          "Gems are game items. They have no cash value, cannot be exchanged for money and cannot be transferred to another account. Unspent gems from a gem pack can be refunded; once spent, they cannot.",
+          "Nothing in these terms takes away rights you have under the consumer laws where you live."
+        ]
+      },
+      {
+        "heading": "7. Changes to the game",
+        "body": [
+          "We may change games, limits, items and features, and we may pause Wordplay for maintenance. We will try to give notice of big changes in the app."
+        ]
+      },
+      {
+        "heading": "8. Stopping",
+        "body": [
+          "You can stop playing at any time and ask us to delete your account (see the Privacy Policy). We may suspend or close accounts that break these terms."
+        ]
+      },
+      {
+        "heading": "9. Our responsibility",
+        "body": [
+          "We work to keep Wordplay running and fair, but we provide it as it is, without promises that it will always be available or free of errors, as far as the law allows.",
+          "We are not responsible for MiniPay, your wallet or the Celo network, which are run by others."
+        ]
+      },
+      {
+        "heading": "10. Changes to these terms",
+        "body": [
+          "If we change these terms, we will publish a new version with a new version number and ask you to accept it before you keep playing."
+        ]
+      },
+      {
+        "heading": "11. Contact",
+        "body": ["Questions about these terms? Contact us through the Support page."]
+      }
+    ]
+  },
+  "privacy": {
+    "version": "draft-1",
+    "updated": "2026-12-08",
+    "intro": "This policy explains what information Wordplay keeps about you, why, and for how long. {operator} runs Wordplay and is responsible for this information.",
+    "sections": [
+      {
+        "heading": "1. What we keep",
+        "body": [
+          "Your wallet address, and any other wallet you link to your account.",
+          "Your player ID and public handle (we create these), and your profile: nickname, and if you add them, bio, avatar, language, country or region, and whether your profile is public or private.",
+          "Your games: the puzzles you play, your guesses, results and statistics.",
+          "Your purchases and passes: what you bought, the price, the token and the transaction hash.",
+          "Which versions of the Terms and this policy you accepted, and when.",
+          "A random sign-in code stored in a cookie on your phone, so you do not have to confirm it is you every time. We keep only a scrambled copy of it.",
+          "Security records: when requests were made, and a shortened or scrambled form of your IP address, never the full address.",
+          "Usage events such as \"game started\" or \"result shared\", tied to a random ID rather than your name or wallet. We use these only to improve Wordplay."
+        ]
+      },
+      {
+        "heading": "2. What we do not collect",
+        "body": [
+          "We do not ask for your name, date of birth, phone number, email address, ID documents, exact location or contacts. We never ask for your recovery phrase or private key."
+        ]
+      },
+      {
+        "heading": "3. The blockchain is public",
+        "body": [
+          "Wallet addresses and transactions on the Celo network are public and permanent. Anyone can see payments you make to Wordplay and the one-time transaction that confirms your phone, and link them to your wallet address. Nobody, including us, can delete them.",
+          "We never put your profile or other personal information on the blockchain. Publishing achievements on the blockchain will only ever happen if you turn it on, and it is off at launch."
+        ]
+      },
+      {
+        "heading": "4. What other players see",
+        "body": [
+          "Other players can see your handle, nickname and avatar. If your profile is public they can also see your bio and country or region; if it is private they cannot. You can change this in Settings."
+        ]
+      },
+      {
+        "heading": "5. Why we use your information",
+        "body": [
+          "To run the games and keep your progress, to sign you in safely, to stop cheating and fraud, to process purchases and passes, to answer your support requests, and to understand how Wordplay is used so we can improve it."
+        ]
+      },
+      {
+        "heading": "6. Cookies and storage on your phone",
+        "body": [
+          "We use cookies only to keep you signed in. Your phone also stores display choices, such as the colour-blind setting. We do not use advertising or third-party trackers."
+        ]
+      },
+      {
+        "heading": "7. Who we share it with",
+        "body": [
+          "We use hosting and database providers that store information for us and may not use it for anything else. We do not sell your information. We share it with authorities only when the law requires it."
+        ]
+      },
+      {
+        "heading": "8. How long we keep it",
+        "body": [
+          "Puzzles and guesses: 400 days, after which only your overall statistics remain.",
+          "Match events: 90 days. Security records: 2 years.",
+          "Payment records: as long as accounting law requires, even after your account is deleted, linked only to an anonymous player ID.",
+          "Everything else: while you have an account."
+        ]
+      },
+      {
+        "heading": "9. Your choices and rights",
+        "body": [
+          "You can see and change your profile, and make it private, in Settings.",
+          "You can ask for a copy of your information or ask us to delete your account through the Support page. After a deletion request you have 30 days to change your mind; then your profile is wiped and your handle replaced. Payment records are kept as described above, and blockchain records cannot be deleted.",
+          "Depending on where you live, you may have other rights, such as to correct your information or to complain to a data protection authority."
+        ]
+      },
+      {
+        "heading": "10. Children",
+        "body": [
+          "Wordplay is not for anyone under 16. If we learn that a player is under 16, we will close the account."
+        ]
+      },
+      {
+        "heading": "11. Changes to this policy",
+        "body": [
+          "If we change this policy, we will publish a new version with a new version number and ask you to accept it before you keep playing."
+        ]
+      },
+      {
+        "heading": "12. Contact",
+        "body": ["Questions about your information? Contact us through the Support page."]
+      }
+    ]
+  },
+  "support": {
+    "intro": "Need help with Wordplay? Contact the Wordplay team. MiniPay support cannot help with Wordplay accounts or purchases.",
+    "contactTitle": "Contact us",
+    "email": "Email",
+    "telegram": "Telegram",
+    "whatsapp": "WhatsApp",
+    "noContacts": "Support contacts are being set up.",
+    "includeTitle": "When you contact us",
+    "include": [
+      "Your player ID. You can find it on your profile.",
+      "For a payment, the transaction hash or order number.",
+      "What happened and when."
+    ],
+    "safety": "We will never ask for your recovery phrase, private key or for money. Anyone who does is not Wordplay.",
+    "faqTitle": "Common questions",
+    "faq": [
+      {
+        "q": "I paid but did not get what I bought.",
+        "a": "We deliver once the network confirms the payment, usually within a minute. If it takes longer, contact us with the transaction hash."
+      },
+      {
+        "q": "Why do I need to confirm it's me on a new phone?",
+        "a": "It keeps others from playing as you. It is one small transaction with a small network fee, and you only do it once per phone."
+      },
+      {
+        "q": "How do I delete my account or get a copy of my data?",
+        "a": "Contact us and we will take care of it. See the Privacy Policy for what happens next."
+      }
+    ],
+    "legalTitle": "Terms and privacy",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy"
+  }
+}
