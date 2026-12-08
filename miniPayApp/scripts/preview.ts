@@ -2,14 +2,41 @@
  * Local static host for `out/` that behaves like production: `_headers`, `_redirects`
  * rewrites, extensionless `.html`, 404 page. For device QA behind an HTTPS tunnel and smoke
  * tests; not a production server.
+ *
+ * `API_PROXY=http://localhost:4000` also forwards `/v1/*` and `/health/*` to that backend,
+ * so one tunnel serves app and API from the same origin (see QA.md).
  */
-import { createServer } from 'node:http';
+import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { isApiPath, upstreamHeaders } from './lib/api-proxy.ts';
 import { matchRewrite, type Rewrite } from './lib/static-site.ts';
 
 const OUT = join(import.meta.dirname, '..', 'out');
 const PORT = Number(process.env['PORT'] ?? 3000);
+const API_PROXY = process.env['API_PROXY'] ? new URL(process.env['API_PROXY']) : undefined;
+
+function forward(target: URL, req: IncomingMessage, res: ServerResponse): void {
+  const upstream = request(
+    {
+      protocol: target.protocol,
+      hostname: target.hostname,
+      port: target.port,
+      method: req.method,
+      path: req.url,
+      headers: upstreamHeaders(req.headers, req.socket.remoteAddress),
+    },
+    (reply) => {
+      res.writeHead(reply.statusCode ?? 502, reply.headers);
+      reply.pipe(res);
+    },
+  );
+  upstream.on('error', () => {
+    if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
+    res.end('API unreachable');
+  });
+  req.pipe(upstream);
+}
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -62,6 +89,10 @@ async function resolveFile(pathname: string): Promise<string | null> {
 }
 
 createServer((req, res) => {
+  if (API_PROXY && isApiPath(new URL(req.url ?? '/', 'http://localhost').pathname)) {
+    forward(API_PROXY, req, res);
+    return;
+  }
   void (async () => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const pathname = decodeURIComponent(url.pathname);
@@ -83,5 +114,6 @@ createServer((req, res) => {
     res.writeHead(500).end();
   });
 }).listen(PORT, () => {
-  console.log(`preview: http://localhost:${String(PORT)} (serving out/)`);
+  const api = API_PROXY ? `, /v1 + /health → ${API_PROXY.origin}` : '';
+  console.log(`preview: http://localhost:${String(PORT)} (serving out/${api})`);
 });
