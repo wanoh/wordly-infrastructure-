@@ -84,6 +84,10 @@ describe('loadConfig', () => {
       ROOM_JOINS_PER_MINUTE: 10,
       ROOM_JOIN_LOCKOUT_FAILURES: 20,
       ROOM_JOIN_LOCKOUT_SECONDS: 900,
+      SOCKET_EVENTS_PER_WINDOW: 30,
+      SOCKET_RATE_WINDOW_SECONDS: 10,
+      SOCKET_REAUTH_SECONDS: 60,
+      PRESENCE_TTL_SECONDS: 30,
     });
     expect(loadConfig(testEnv({ WORKER_IN_API: 'true' })).WORKER_IN_API).toBe(true);
   });

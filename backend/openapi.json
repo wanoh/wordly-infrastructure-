@@ -1410,6 +1410,10 @@
               "expired"
             ]
           },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
           "members": {
             "type": "array",
             "items": {
@@ -1491,6 +1495,7 @@
           "gameId",
           "capacity",
           "status",
+          "seq",
           "members",
           "myRole",
           "createdAt",
@@ -1545,6 +1550,10 @@
                   "closed",
                   "expired"
                 ]
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 0
               },
               "members": {
                 "type": "array",
@@ -1627,6 +1636,7 @@
               "gameId",
               "capacity",
               "status",
+              "seq",
               "members",
               "myRole",
               "createdAt",

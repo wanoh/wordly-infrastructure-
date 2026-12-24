@@ -1,3 +1,4 @@
+import type { Server as HttpServer } from 'node:http';
 import type { Express } from 'express';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
@@ -12,7 +13,10 @@ import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
 import { sessionsRouter } from './modules/games/sessions.routes.ts';
 import type { WordSets } from './modules/games/word-sets.ts';
-import { RoomService } from './modules/matches/room.service.ts';
+import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
+import { RedisPresence } from './modules/realtime/presence.ts';
+import { RoomBroadcaster } from './modules/realtime/room-broadcaster.ts';
+import { attachRealtime, type Realtime } from './modules/realtime/socket-server.ts';
 import { roomsRouter } from './modules/matches/rooms.routes.ts';
 import { MiniPayAuthService } from './modules/identity/minipay-auth.service.ts';
 import { createChainReader, type ChainReader } from './infra/chain.ts';
@@ -41,9 +45,24 @@ export interface ApiDependencies {
   lockout?: Lockout;
 }
 
-/** Composition root for the `api` process: wires services into the HTTP app. */
+export interface ApiServer {
+  app: Express;
+  /** Starts Socket.IO (`/play`) on the HTTP server; room changes then reach sockets. */
+  attachRealtime(httpServer: HttpServer): Realtime;
+  /** Broadcasts changes made outside a request (in-process jobs). */
+  publishRoomChanges: (changes: readonly RoomChange[]) => void;
+}
+
+/** HTTP app only (REST tests). */
 export function createApiApp(deps: ApiDependencies): Express {
+  return createApiServer(deps).app;
+}
+
+/** Composition root for the `api` process: wires services into HTTP and Socket.IO. */
+export function createApiServer(deps: ApiDependencies): ApiServer {
   const { config, logger, db, redis, now } = deps;
+  // Set once Socket.IO is attached; until then room changes have nobody to tell.
+  let onRoomChange: (change: RoomChange) => void = () => undefined;
   const sessions = new SessionService({
     db,
     secret: config.SESSION_SECRET,
@@ -116,6 +135,9 @@ export function createApiApp(deps: ApiDependencies): Express {
     inviteSecret: config.SESSION_SECRET,
     capacity: config.ROOM_CAPACITY,
     idleTtlSeconds: config.ROOM_IDLE_TTL_SECONDS,
+    onChange: (change) => {
+      onRoomChange(change);
+    },
     ...clock,
   });
   const lockout =
@@ -138,7 +160,7 @@ export function createApiApp(deps: ApiDependencies): Express {
     ...clock,
   });
 
-  return createApp({
+  const app = createApp({
     config,
     logger,
     readiness: deps.readiness,
@@ -184,4 +206,40 @@ export function createApiApp(deps: ApiDependencies): Express {
       }),
     ],
   });
+
+  const validate = config.DEPLOY_ENV !== 'production';
+  return {
+    app,
+    publishRoomChanges: (changes) => {
+      roomService.publish(changes);
+    },
+    attachRealtime: (httpServer) => {
+      const presence = new RedisPresence(redis, config.PRESENCE_TTL_SECONDS);
+      const realtime = attachRealtime(httpServer, config.REDIS_URL, {
+        db,
+        logger,
+        sessions,
+        rooms: roomService,
+        presence,
+        limiter,
+        allowedOrigins: config.ALLOWED_ORIGINS,
+        limits: {
+          eventsPerWindow: config.SOCKET_EVENTS_PER_WINDOW,
+          windowSeconds: config.SOCKET_RATE_WINDOW_SECONDS,
+          reauthSeconds: config.SOCKET_REAUTH_SECONDS,
+          presenceTtlSeconds: config.PRESENCE_TTL_SECONDS,
+        },
+        validate,
+      });
+      const broadcaster = new RoomBroadcaster({
+        nsp: realtime.nsp,
+        rooms: roomService,
+        presence,
+        logger,
+        validate,
+      });
+      onRoomChange = broadcaster.onChange;
+      return realtime;
+    },
+  };
 }

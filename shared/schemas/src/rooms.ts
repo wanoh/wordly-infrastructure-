@@ -77,6 +77,11 @@ export const RoomView = z.object({
   gameId: GameId,
   capacity: z.int().min(2),
   status: RoomStatus,
+  /**
+   * Room sequence number: rises with every change to the room (members, ready flags,
+   * status). The same number orders REST answers and `room:state` events; keep the highest.
+   */
+  seq: z.int().min(0),
   /** Current members, host first, then in joining order. */
   members: z.array(RoomMemberView),
   /** The caller's role while a member; null once they have left. */
@@ -89,6 +94,13 @@ export const RoomView = z.object({
   expiresAt: IsoDateTime,
 });
 export type RoomView = z.output<typeof RoomView>;
+
+/**
+ * The room as every member sees it (`room:state` event, `room:join` ack): a `RoomView`
+ * without the per-viewer `myRole`.
+ */
+export const RoomStateView = RoomView.omit({ myRole: true });
+export type RoomStateView = z.output<typeof RoomStateView>;
 
 /** `GET /v1/rooms/current`: the room the player is in now, if any. */
 export const CurrentRoomResponse = z.object({ room: RoomView.nullable() });

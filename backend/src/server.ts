@@ -1,10 +1,15 @@
-import { createApiApp } from './api.ts';
+import { createServer } from 'node:http';
+import { createApiServer } from './api.ts';
 import { ConfigError, loadConfig, type Config } from './config/env.ts';
 import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
 import { createRedis } from './infra/redis.ts';
 import type { Database } from './infra/db.ts';
 import { startMaintenance, type Maintenance } from './jobs/maintenance.ts';
+import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
+import { RedisPresence } from './modules/realtime/presence.ts';
+import { RoomBroadcaster } from './modules/realtime/room-broadcaster.ts';
+import { createEmitterOnly } from './modules/realtime/socket-server.ts';
 import { WORDS_PUBLISHED_CHANNEL, WordSets } from './modules/games/word-sets.ts';
 import type { Logger } from 'pino';
 
@@ -45,15 +50,7 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
       logger.error({ err }, 'word reload subscription failed');
     });
 
-  // Not awaited: BullMQ waits for Redis indefinitely, and the API must start without it.
-  const inProcessWorker = config.WORKER_IN_API
-    ? startJobs(config, logger, db).catch((err: unknown) => {
-        logger.error({ err }, 'in-process jobs failed to start');
-        return undefined;
-      })
-    : undefined;
-
-  const app = createApiApp({
+  const api = createApiServer({
     config,
     logger,
     db,
@@ -65,13 +62,24 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     },
   });
 
-  const server = app.listen(config.PORT, () => {
+  const server = createServer(api.app);
+  const realtime = api.attachRealtime(server);
+  server.listen(config.PORT, () => {
     logger.info({ port: config.PORT }, 'api listening');
   });
 
+  // Not awaited: BullMQ waits for Redis indefinitely, and the API must start without it.
+  const inProcessWorker = config.WORKER_IN_API
+    ? startJobs(config, logger, db, api.publishRoomChanges).catch((err: unknown) => {
+        logger.error({ err }, 'in-process jobs failed to start');
+        return undefined;
+      })
+    : undefined;
+
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
-    server.close(() => {
+    // Socket.IO's close also closes the HTTP server.
+    void realtime.close().then(() => {
       void Promise.allSettled([inProcessWorker?.then((jobs) => jobs?.close())])
         .then(() => Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]))
         .then(() => process.exit(0));
@@ -83,7 +91,12 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
 }
 
 /** BullMQ schedulers and processors (Backend PRD §1). */
-async function startJobs(config: Config, logger: Logger, db: Database): Promise<Maintenance> {
+async function startJobs(
+  config: Config,
+  logger: Logger,
+  db: Database,
+  publishRoomChanges: (changes: readonly RoomChange[]) => void,
+): Promise<Maintenance> {
   // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
   const connection = { url: config.REDIS_URL, maxRetriesPerRequest: null };
   const maintenance = await startMaintenance({
@@ -91,6 +104,7 @@ async function startJobs(config: Config, logger: Logger, db: Database): Promise<
     db,
     logger,
     roomSweepEveryMs: config.ROOM_EXPIRY_SWEEP_SECONDS * 1000,
+    publishRoomChanges,
   });
   logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');
   return maintenance;
@@ -99,12 +113,44 @@ async function startJobs(config: Config, logger: Logger, db: Database): Promise<
 /** `worker` process. */
 async function startWorker(config: Config, logger: Logger): Promise<void> {
   const { pool, db } = createDatabase(config.DATABASE_URL);
-  const maintenance = await startJobs(config, logger, db);
+  // Send-only Socket.IO: expired rooms reach their sockets on the API nodes via Redis.
+  const emitter = createEmitterOnly(config.REDIS_URL, logger);
+  const presenceRedis = createRedis(config.REDIS_URL);
+  presenceRedis.on('error', (err: unknown) => {
+    logger.warn({ err }, 'redis error');
+  });
+  await presenceRedis.connect().catch((err: unknown) => {
+    logger.error({ err }, 'redis connection failed at boot');
+  });
+  const presence = new RedisPresence(presenceRedis, config.PRESENCE_TTL_SECONDS);
+  const rooms = new RoomService({
+    db,
+    // The worker never creates rooms; it only reads them for broadcasts.
+    entitlements: {
+      consumeLimit: () => Promise.reject(new Error('room creation is not available in the worker')),
+    },
+    inviteSecret: config.SESSION_SECRET,
+    capacity: config.ROOM_CAPACITY,
+    idleTtlSeconds: config.ROOM_IDLE_TTL_SECONDS,
+    onChange: (change) => {
+      broadcaster.onChange(change);
+    },
+  });
+  const broadcaster = new RoomBroadcaster({
+    nsp: emitter.nsp,
+    rooms,
+    presence,
+    logger,
+    validate: config.DEPLOY_ENV !== 'production',
+  });
+  const maintenance = await startJobs(config, logger, db, (changes) => {
+    rooms.publish(changes);
+  });
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
-    void Promise.allSettled([maintenance.close()])
-      .then(() => pool.end())
+    void Promise.allSettled([maintenance.close(), emitter.close()])
+      .then(() => Promise.allSettled([pool.end(), presenceRedis.quit()]))
       .then(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();
   };
