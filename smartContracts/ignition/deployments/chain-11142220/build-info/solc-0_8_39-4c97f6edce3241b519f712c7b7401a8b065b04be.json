@@ -1,0 +1,49 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_39-4c97f6edce3241b519f712c7b7401a8b065b04be",
+  "solcVersion": "0.8.39",
+  "solcLongVersion": "0.8.39+commit.ce47f2c8",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.22.0"
+  },
+  "userSourceNameMap": {
+    "contracts/WalletProof.sol": "project/contracts/WalletProof.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/WalletProof.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.39;\n\n/// @title WalletProof\n/// @author Wordplay\n/// @notice Lets a MiniPay account prove control of its address without message signing\n///         (Smart Contracts PRD §4.1, Decision D-01): the account sends `prove(challenge)`\n///         with a one-time challenge issued by the Wordplay backend, which then reads the\n///         `Proved` event from the transaction receipt.\n/// @dev Stateless by design: no storage, no owner, nothing payable, no fallback/receive, so\n///      CELO sent here reverts. Replay protection (single use, bound to address and expiry)\n///      lives in the backend. `msg.sender` must be the account itself: meta-transactions and\n///      forwarders are deliberately unsupported because they would break the proof.\ncontract WalletProof {\n    /// @notice Emitted once per proof.\n    /// @param account The transaction sender, i.e. the account proving control.\n    /// @param challenge The backend-issued challenge being answered.\n    event Proved(address indexed account, bytes32 indexed challenge);\n\n    /// @notice A zero challenge is never issued by the backend.\n    error ZeroChallenge();\n\n    /// @notice Records that `msg.sender` controls its address, for `challenge`.\n    /// @param challenge 32-byte value issued by the backend for this account.\n    function prove(bytes32 challenge) external {\n        if (challenge == bytes32(0)) revert ZeroChallenge();\n        emit Proved(msg.sender, challenge);\n    }\n}\n"
+      }
+    }
+  }
+}
