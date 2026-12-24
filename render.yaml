@@ -49,6 +49,10 @@ envVarGroups:
         value: staging
       - key: PROCESS_TYPE
         value: api
+      # No free background worker on Render: the API also runs the BullMQ jobs
+      # (DECISIONS_LOG M1-9, M4-1). Production runs PROCESS_TYPE=worker separately.
+      - key: WORKER_IN_API
+        value: 'true'
       # One proxy hop (Render's load balancer). Render does not document its forwarding
       # headers: verified empirically on staging (DECISIONS_LOG M2-2).
       - key: TRUST_PROXY

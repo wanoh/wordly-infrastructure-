@@ -6,5 +6,6 @@ export * from './games.js';
 export * from './health.js';
 export * from './primitives.js';
 export * from './profile.js';
+export * from './rooms.js';
 export * from './socket.js';
 export type * from './wallet.js';

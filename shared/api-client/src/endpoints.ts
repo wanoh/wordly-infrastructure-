@@ -4,6 +4,10 @@ import {
   ConsentsView,
   CreateGameSessionRequest,
   CreateReportRequest,
+  CreateRoomRequest,
+  CurrentRoomResponse,
+  JoinRoomRequest,
+  RoomView,
   CreateReportResponse,
   MyEntitlementsView,
   GameSessionView,
@@ -65,6 +69,7 @@ const endpoint = <const E extends Endpoint>(e: E): E => e;
 
 const HandleParams = z.object({ handle: z.string().min(1).max(64) });
 const SessionIdParams = z.object({ id: Uuid });
+const RoomIdParams = z.object({ id: Uuid });
 
 export const ENDPOINTS = {
   // Health (ops; no session).
@@ -249,6 +254,57 @@ export const ENDPOINTS = {
     path: '/v1/stats/me',
     query: StatsQuery,
     response: StatsView,
+    auth: true,
+    retrySafe: true,
+  }),
+
+  // Rooms (Backend PRD §5.4).
+  createRoom: endpoint({
+    method: 'POST',
+    path: '/v1/rooms',
+    body: CreateRoomRequest,
+    response: RoomView,
+    auth: true,
+    idempotent: true,
+    retrySafe: true,
+  }),
+  getCurrentRoom: endpoint({
+    method: 'GET',
+    path: '/v1/rooms/current',
+    response: CurrentRoomResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  joinRoom: endpoint({
+    method: 'POST',
+    path: '/v1/rooms/join',
+    body: JoinRoomRequest,
+    response: RoomView,
+    auth: true,
+    // Joining a room you are already in returns it.
+    retrySafe: true,
+  }),
+  getRoom: endpoint({
+    method: 'GET',
+    path: '/v1/rooms/{id}',
+    params: RoomIdParams,
+    response: RoomView,
+    auth: true,
+    retrySafe: true,
+  }),
+  leaveRoom: endpoint({
+    method: 'POST',
+    path: '/v1/rooms/{id}/leave',
+    params: RoomIdParams,
+    response: null,
+    auth: true,
+    retrySafe: true,
+  }),
+  closeRoom: endpoint({
+    method: 'POST',
+    path: '/v1/rooms/{id}/close',
+    params: RoomIdParams,
+    response: null,
     auth: true,
     retrySafe: true,
   }),

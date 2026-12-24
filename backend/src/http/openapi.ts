@@ -25,6 +25,10 @@ import {
   RecordableConsentKind,
   UpdateProfileRequest,
   CSRF_HEADER,
+  CreateRoomRequest,
+  CurrentRoomResponse,
+  JoinRoomRequest,
+  RoomView,
   MiniPaySessionRequest,
   ProofChallengeRequest,
   ProofChallengeResponse,
@@ -514,6 +518,134 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: errorResponse('VALIDATION_FAILED'),
       401: unauthenticated,
       404: notFound,
+    },
+  });
+
+  // Rooms (Backend PRD §5.4). Match routes come with the match service (M4-3).
+  const roomView = RoomView.meta({ id: 'RoomView' });
+  const roomIdParam = z.object({ id: Uuid });
+  const roomNotFound = errorResponse('NOT_FOUND (no such room, or you were never in it)');
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/rooms',
+    tags: ['rooms'],
+    summary: 'Create a private room and become its host',
+    description:
+      'Uses one unit of rooms.create_daily_limit. A player is in at most one live room: creating while in another answers CONFLICT with details.roomId. Code and invite token are in the response.',
+    ...authed,
+    parameters: [
+      csrfHeader,
+      {
+        name: IDEMPOTENCY_HEADER,
+        in: 'header' as const,
+        required: true,
+        schema: { type: 'string' as const, format: 'uuid' },
+        description: 'Same key + same body replays the first response',
+      },
+    ],
+    request: {
+      body: { required: true, content: json(CreateRoomRequest.meta({ id: 'CreateRoomRequest' })) },
+    },
+    responses: {
+      201: { description: 'Room created', content: json(roomView) },
+      400: errorResponse(
+        'VALIDATION_FAILED (incl. missing Idempotency-Key, game without head-to-head)',
+      ),
+      401: unauthenticated,
+      403: errorResponse('LIMIT_REACHED (rooms.create_daily_limit) or FORBIDDEN (CSRF/origin)'),
+      404: errorResponse('NOT_FOUND (game)'),
+      409: errorResponse('CONFLICT (already in a room) or IDEMPOTENCY_CONFLICT'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/rooms/current',
+    tags: ['rooms'],
+    summary: 'The live room I am in, if any',
+    ...authed,
+    responses: {
+      200: {
+        description: 'Current room or null',
+        content: json(CurrentRoomResponse.meta({ id: 'CurrentRoomResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/rooms/join',
+    tags: ['rooms'],
+    summary: 'Join a room by short code or invite token',
+    description:
+      'Joining a room you are in returns it. 10 joins per minute per IP and per player; 20 unknown codes or invites lock joining for 15 minutes (429 with Retry-After).',
+    ...authed,
+    ...writeParams,
+    request: {
+      body: { required: true, content: json(JoinRoomRequest.meta({ id: 'JoinRoomRequest' })) },
+    },
+    responses: {
+      200: { description: 'Joined', content: json(roomView) },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+      404: errorResponse('NOT_FOUND (unknown code or invite)'),
+      409: errorResponse('ROOM_FULL, ROOM_CLOSED or CONFLICT (already in another room)'),
+      429: rateLimited,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/rooms/{id}',
+    tags: ['rooms'],
+    summary: 'A room I am in or was in',
+    description: 'Code and invite token are present only for current members of a live room.',
+    ...authed,
+    request: { params: roomIdParam },
+    responses: {
+      200: { description: 'Room', content: json(roomView) },
+      401: unauthenticated,
+      404: roomNotFound,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/rooms/{id}/leave',
+    tags: ['rooms'],
+    summary: 'Leave a room',
+    description:
+      'The longest-present member becomes host if the host leaves; the last member out closes the room. Leaving again is a no-op.',
+    ...authed,
+    ...writeParams,
+    request: { params: roomIdParam },
+    responses: {
+      204: { description: 'Left' },
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+      404: roomNotFound,
+      409: errorResponse('CONFLICT (match in progress)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/rooms/{id}/close',
+    tags: ['rooms'],
+    summary: 'Close a room (host only)',
+    description: 'Every member leaves and the code is freed. Closing again is a no-op.',
+    ...authed,
+    ...writeParams,
+    request: { params: roomIdParam },
+    responses: {
+      204: { description: 'Closed' },
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (not the host, or CSRF/origin)'),
+      404: roomNotFound,
+      409: errorResponse('CONFLICT (match in progress)'),
     },
   });
 

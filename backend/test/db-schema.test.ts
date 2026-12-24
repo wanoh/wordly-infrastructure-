@@ -1,3 +1,4 @@
+import { ROOM_CODE_ALPHABET, ROOM_ROLES, ROOM_STATUSES } from '@wordplay/schemas';
 import { getTableName, is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
@@ -27,6 +28,8 @@ describe('db schema', () => {
       'player_profiles',
       'player_stats',
       'players',
+      'room_members',
+      'rooms',
       'sessions',
       'subscription_plans',
       'subscriptions',
@@ -36,6 +39,12 @@ describe('db schema', () => {
       'word_lists',
       'words',
     ]);
+  });
+
+  it('mirrors the room enums of @wordplay/schemas', () => {
+    expect([...schema.DB_ROOM_STATUSES]).toEqual([...ROOM_STATUSES]);
+    expect([...schema.DB_ROOM_ROLES]).toEqual([...ROOM_ROLES]);
+    expect(schema.DB_ROOM_CODE_ALPHABET).toBe(ROOM_CODE_ALPHABET);
   });
 
   it('sqlList quotes and escapes values', () => {

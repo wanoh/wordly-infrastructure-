@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
 import { createApp } from './app.ts';
 import type { Config } from './config/env.ts';
+import { RedisLockout, type Lockout } from './http/lockout.ts';
 import { RedisRateLimiter, type RateLimiter } from './http/rate-limit.ts';
 import type { Database } from './infra/db.ts';
 import type { ReadinessCheck } from './modules/health/health.routes.ts';
@@ -11,6 +12,8 @@ import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
 import { sessionsRouter } from './modules/games/sessions.routes.ts';
 import type { WordSets } from './modules/games/word-sets.ts';
+import { RoomService } from './modules/matches/room.service.ts';
+import { roomsRouter } from './modules/matches/rooms.routes.ts';
 import { MiniPayAuthService } from './modules/identity/minipay-auth.service.ts';
 import { createChainReader, type ChainReader } from './infra/chain.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
@@ -35,6 +38,7 @@ export interface ApiDependencies {
   /** Defaults to a viem reader over CHAIN_RPC_URL when configured. */
   chain?: ChainReader;
   rateLimiter?: RateLimiter;
+  lockout?: Lockout;
 }
 
 /** Composition root for the `api` process: wires services into the HTTP app. */
@@ -106,6 +110,27 @@ export function createApiApp(deps: ApiDependencies): Express {
     entitlements,
     ...clock,
   });
+  const roomService = new RoomService({
+    db,
+    entitlements,
+    inviteSecret: config.SESSION_SECRET,
+    capacity: config.ROOM_CAPACITY,
+    idleTtlSeconds: config.ROOM_IDLE_TTL_SECONDS,
+    ...clock,
+  });
+  const lockout =
+    deps.lockout ??
+    new RedisLockout(
+      redis,
+      config.SESSION_SECRET,
+      {
+        maxFailures: config.ROOM_JOIN_LOCKOUT_FAILURES,
+        lockSeconds: config.ROOM_JOIN_LOCKOUT_SECONDS,
+      },
+      (err: unknown) => {
+        logger.warn({ err }, 'join lockout unavailable; allowing request');
+      },
+    );
   const gamesService = new GamesService({
     db,
     dailyTimeZone: config.DAILY_TZ,
@@ -137,6 +162,14 @@ export function createApiApp(deps: ApiDependencies): Express {
         service: gameSessions,
         limiter,
         limits: { guessesPerMinute: config.GUESSES_PER_MINUTE },
+      }),
+      roomsRouter({
+        db,
+        sessions,
+        service: roomService,
+        limiter,
+        lockout,
+        limits: { joinsPerMinute: config.ROOM_JOINS_PER_MINUTE },
       }),
       profilesRouter({
         sessions,

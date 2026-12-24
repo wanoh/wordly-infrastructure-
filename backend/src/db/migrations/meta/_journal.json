@@ -50,6 +50,13 @@
       "when": 1796642014151,
       "tag": "0006_plans_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798144595183,
+      "tag": "0007_rooms",
+      "breakpoints": true
     }
   ]
 }

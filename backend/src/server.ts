@@ -3,6 +3,8 @@ import { ConfigError, loadConfig, type Config } from './config/env.ts';
 import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
 import { createRedis } from './infra/redis.ts';
+import type { Database } from './infra/db.ts';
+import { startMaintenance, type Maintenance } from './jobs/maintenance.ts';
 import { WORDS_PUBLISHED_CHANNEL, WordSets } from './modules/games/word-sets.ts';
 import type { Logger } from 'pino';
 
@@ -43,6 +45,14 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
       logger.error({ err }, 'word reload subscription failed');
     });
 
+  // Not awaited: BullMQ waits for Redis indefinitely, and the API must start without it.
+  const inProcessWorker = config.WORKER_IN_API
+    ? startJobs(config, logger, db).catch((err: unknown) => {
+        logger.error({ err }, 'in-process jobs failed to start');
+        return undefined;
+      })
+    : undefined;
+
   const app = createApiApp({
     config,
     logger,
@@ -62,10 +72,40 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
-      void Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]).then(() =>
-        process.exit(0),
-      );
+      void Promise.allSettled([inProcessWorker?.then((jobs) => jobs?.close())])
+        .then(() => Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]))
+        .then(() => process.exit(0));
     });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+
+/** BullMQ schedulers and processors (Backend PRD §1). */
+async function startJobs(config: Config, logger: Logger, db: Database): Promise<Maintenance> {
+  // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
+  const connection = { url: config.REDIS_URL, maxRetriesPerRequest: null };
+  const maintenance = await startMaintenance({
+    connection,
+    db,
+    logger,
+    roomSweepEveryMs: config.ROOM_EXPIRY_SWEEP_SECONDS * 1000,
+  });
+  logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');
+  return maintenance;
+}
+
+/** `worker` process. */
+async function startWorker(config: Config, logger: Logger): Promise<void> {
+  const { pool, db } = createDatabase(config.DATABASE_URL);
+  const maintenance = await startJobs(config, logger, db);
+
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'shutting down');
+    void Promise.allSettled([maintenance.close()])
+      .then(() => pool.end())
+      .then(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.once('SIGTERM', shutdown);
@@ -90,8 +130,10 @@ async function main(): Promise<void> {
       await startApi(config, logger);
       return;
     case 'worker':
+      await startWorker(config, logger);
+      return;
     case 'indexer':
-      // BullMQ workers arrive in M4; the chain indexer in M7.
+      // The chain indexer arrives in M7.
       logger.fatal({ processType: config.PROCESS_TYPE }, 'process type not implemented yet');
       process.exit(1);
   }

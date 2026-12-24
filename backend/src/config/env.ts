@@ -44,6 +44,15 @@ export const EnvSchema = z
     /** Deployed commit; defaults to Render's RENDER_GIT_COMMIT (see loadConfig). */
     APP_VERSION: z.string().min(1).default('dev'),
     PROCESS_TYPE: z.enum(['api', 'worker', 'indexer']).default('api'),
+    /**
+     * Also run the BullMQ worker inside the `api` process. For hosts without a background
+     * worker (Render free tier, staging only: DECISIONS_LOG M1-9 / M4-1). Production runs
+     * a separate `worker` process.
+     */
+    WORKER_IN_API: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     /**
      * Reverse-proxy hops in front of the API (Express `trust proxy`). 0 = use the socket
@@ -104,6 +113,17 @@ export const EnvSchema = z
     REPORTS_PER_HOUR: z.coerce.number().int().min(1).default(20),
     DAILY_TZ: timeZone.default('UTC'),
     GUESSES_PER_MINUTE: z.coerce.number().int().min(1).default(60),
+    /** Players per private room (D-06 head-to-head: 2). */
+    ROOM_CAPACITY: z.coerce.number().int().min(2).max(8).default(2),
+    /** A room with no activity for this long expires (Implementation Plan M4-1: 30 min). */
+    ROOM_IDLE_TTL_SECONDS: z.coerce.number().int().min(60).default(1800),
+    /** How often the worker expires idle rooms. */
+    ROOM_EXPIRY_SWEEP_SECONDS: z.coerce.number().int().min(5).default(60),
+    /** Room joins per minute, per IP and per player (Backend PRD §14: 10/min). */
+    ROOM_JOINS_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+    /** Wrong codes before joining is locked, and for how long (Backend PRD §14: 20, 15 min). */
+    ROOM_JOIN_LOCKOUT_FAILURES: z.coerce.number().int().min(1).default(20),
+    ROOM_JOIN_LOCKOUT_SECONDS: z.coerce.number().int().min(60).default(900),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

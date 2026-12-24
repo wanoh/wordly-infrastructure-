@@ -66,8 +66,26 @@ describe('loadConfig', () => {
     ['DAILY_TZ', 'Mars/Olympus'],
     ['PORT', '70000'],
     ['PROCESS_TYPE', 'cron'],
+    ['WORKER_IN_API', 'yes'],
+    ['ROOM_CAPACITY', '1'],
+    ['ROOM_CAPACITY', '9'],
+    ['ROOM_IDLE_TTL_SECONDS', '10'],
   ])('rejects %s=%j', (key, value) => {
     expect(() => loadConfig(testEnv({ [key]: value }))).toThrow(new RegExp(key));
+  });
+
+  it('defaults rooms to the PRD values and the worker to its own process', () => {
+    const config = loadConfig(testEnv());
+    expect(config).toMatchObject({
+      WORKER_IN_API: false,
+      ROOM_CAPACITY: 2,
+      ROOM_IDLE_TTL_SECONDS: 1800,
+      ROOM_EXPIRY_SWEEP_SECONDS: 60,
+      ROOM_JOINS_PER_MINUTE: 10,
+      ROOM_JOIN_LOCKOUT_FAILURES: 20,
+      ROOM_JOIN_LOCKOUT_SECONDS: 900,
+    });
+    expect(loadConfig(testEnv({ WORKER_IN_API: 'true' })).WORKER_IN_API).toBe(true);
   });
 
   it('accepts a valid IANA time zone', () => {
