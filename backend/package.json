@@ -26,6 +26,7 @@
     "@wordplay/contracts": "workspace:*",
     "@wordplay/game-engine": "workspace:*",
     "@wordplay/schemas": "workspace:*",
+    "bullmq": "6.7.15",
     "compression": "1.8.2",
     "cookie-parser": "1.4.7",
     "cors": "2.8.6",
