@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   char,
   check,
@@ -50,6 +51,8 @@ export const rooms = pgTable(
       .references(() => games.id),
     capacity: integer('capacity').notNull(),
     status: text('status', { enum: DB_ROOM_STATUSES }).notNull().default('open'),
+    /** Rises with every change to the room; orders `room:state` events (Backend PRD §8). */
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
     settings: jsonb('settings').$type<Record<string, never>>().notNull().default({}),
     themeItemId: uuid('theme_item_id'), // FK to cosmetic_items added in M5-3
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -65,6 +68,7 @@ export const rooms = pgTable(
     check('rooms_code_check', sql.raw(`code ~ '^[${DB_ROOM_CODE_ALPHABET}]{6}$'`)),
     check('rooms_status_check', sql.raw(`status in (${sqlList(DB_ROOM_STATUSES)})`)),
     check('rooms_capacity_check', sql`${t.capacity} between 2 and 8`),
+    check('rooms_seq_check', sql`${t.seq} >= 0`),
     check('rooms_invite_token_hash_check', sql`length(${t.inviteTokenHash}) = 32`),
   ],
 );

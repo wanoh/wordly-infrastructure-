@@ -1,3 +1,4 @@
+import { RoomStateView } from '@wordplay/schemas';
 import type {
   CreateRoomRequest,
   JoinRoomRequest,
@@ -31,8 +32,22 @@ export interface RoomServiceOptions {
   capacity: number;
   /** A room with no activity for this long expires (M4-1: 30 minutes). */
   idleTtlSeconds: number;
+  /** Called after each committed change, e.g. to broadcast `room:state` (M4-2). */
+  onChange?: (change: RoomChange) => void;
   now?: () => Date;
 }
+
+/** One committed change to a room. */
+export interface RoomChange {
+  roomId: string;
+  /** Players who stopped being members in this change. */
+  left: string[];
+  /** The room closed or expired: nobody is a member any more. */
+  ended: boolean;
+}
+
+/** Bumps the room sequence number; every write to a room or its members uses it. */
+const nextSeq = sql`${rooms.seq} + 1`;
 
 type RoomRow = typeof rooms.$inferSelect;
 type Db = Database | Transaction;
@@ -44,20 +59,33 @@ const ONE_ROOM_INDEX = 'room_members_one_room_key';
 
 const isLive = (status: RoomStatus) => (LIVE_ROOM_STATUSES as readonly string[]).includes(status);
 
-async function releaseMembers(tx: Transaction, roomIds: string[], now: Date): Promise<void> {
-  await tx
+async function releaseMembers(tx: Transaction, roomIds: string[], now: Date) {
+  return tx
     .update(roomMembers)
     .set({ leftAt: now, ready: false })
-    .where(and(inArray(roomMembers.roomId, roomIds), isNull(roomMembers.leftAt)));
+    .where(and(inArray(roomMembers.roomId, roomIds), isNull(roomMembers.leftAt)))
+    .returning({ roomId: roomMembers.roomId, playerId: roomMembers.playerId });
+}
+
+/** Ends a room (closed or expired) and releases every member, in one change. */
+async function endRoom(
+  tx: Transaction,
+  roomId: string,
+  status: 'closed' | 'expired',
+  now: Date,
+): Promise<RoomChange> {
+  await tx.update(rooms).set({ status, seq: nextSeq }).where(eq(rooms.id, roomId));
+  const released = await releaseMembers(tx, [roomId], now);
+  return { roomId, left: released.map((m) => m.playerId), ended: true };
 }
 
 /**
  * Expiry job (`rooms.expire`): open rooms idle past `expires_at` become `expired` and their
  * members are released, oldest first, at most `limit` per run. Rooms in a match are left
  * to the match service. Rows another node is changing are skipped until the next run.
- * Returns how many rooms expired.
+ * Returns the changes (one per expired room) for broadcasting.
  */
-export async function expireIdleRooms(db: Database, now: Date, limit = 500): Promise<number> {
+export async function expireIdleRooms(db: Database, now: Date, limit = 500): Promise<RoomChange[]> {
   return db.transaction(async (tx) => {
     const due = await tx
       .select({ id: rooms.id })
@@ -66,11 +94,15 @@ export async function expireIdleRooms(db: Database, now: Date, limit = 500): Pro
       .orderBy(asc(rooms.expiresAt))
       .limit(limit)
       .for('update', { skipLocked: true });
-    if (due.length === 0) return 0;
+    if (due.length === 0) return [];
     const ids = due.map((r) => r.id);
-    await tx.update(rooms).set({ status: 'expired' }).where(inArray(rooms.id, ids));
-    await releaseMembers(tx, ids, now);
-    return ids.length;
+    await tx.update(rooms).set({ status: 'expired', seq: nextSeq }).where(inArray(rooms.id, ids));
+    const released = await releaseMembers(tx, ids, now);
+    return ids.map((roomId) => ({
+      roomId,
+      left: released.filter((m) => m.roomId === roomId).map((m) => m.playerId),
+      ended: true,
+    }));
   });
 }
 
@@ -86,6 +118,7 @@ export class RoomService {
   readonly #capacity: number;
   readonly #idleMs: number;
   readonly #now: () => Date;
+  readonly #onChange: (change: RoomChange) => void;
 
   constructor(options: RoomServiceOptions) {
     this.#db = options.db;
@@ -94,16 +127,38 @@ export class RoomService {
     this.#capacity = options.capacity;
     this.#idleMs = options.idleTtlSeconds * 1000;
     this.#now = options.now ?? (() => new Date());
+    this.#onChange = options.onChange ?? (() => undefined);
+  }
+
+  /** Reports committed changes. Never throws: a failed broadcast must not fail a request. */
+  publish(changes: readonly RoomChange[]): void {
+    for (const change of changes) {
+      try {
+        this.#onChange(change);
+      } catch {
+        // The listener logs its own failures.
+      }
+    }
+  }
+
+  /** Runs `fn` in a transaction and publishes its changes once it has committed. */
+  async #mutate<T>(fn: (tx: Transaction, changes: RoomChange[]) => Promise<T>): Promise<T> {
+    const changes: RoomChange[] = [];
+    const result = await this.#db.transaction((tx) => fn(tx, changes));
+    this.publish(changes);
+    return result;
   }
 
   /**
    * Runs inside the caller's (idempotency) transaction. Uses one unit of the daily
-   * room allowance; the unit comes back if anything after it fails.
+   * room allowance; the unit comes back if anything after it fails. Changes to other rooms
+   * (an idle room left behind) go into `changes`: `publish` them after the commit.
    */
   async create(
     tx: Transaction,
     playerId: string,
     input: CreateRoomRequest,
+    changes: RoomChange[] = [],
   ): Promise<{ status: 201; body: RoomView }> {
     const [game] = await tx
       .select({ id: games.id, modes: games.modes })
@@ -114,7 +169,7 @@ export class RoomService {
     if (!game.modes.includes('match')) {
       throw new AppError('VALIDATION_FAILED', 'This game has no head-to-head mode');
     }
-    await this.#refuseIfInAnotherRoom(tx, playerId, null);
+    await this.#refuseIfInAnotherRoom(tx, playerId, null, changes);
     await this.#entitlements.consumeLimit(tx, playerId, 'rooms.create_daily_limit');
 
     const now = this.#now();
@@ -132,6 +187,7 @@ export class RoomService {
           gameId: game.id,
           capacity: this.#capacity,
           settings: input.settings,
+          seq: 1,
           createdAt: now,
           expiresAt: this.#expiry(now),
         })
@@ -149,7 +205,7 @@ export class RoomService {
    * what the join lockout counts.
    */
   async join(playerId: string, input: JoinRoomRequest): Promise<RoomView> {
-    return this.#db.transaction(async (tx) => {
+    return this.#mutate(async (tx, changes) => {
       const where =
         'code' in input
           ? and(eq(rooms.code, input.code), inArray(rooms.status, [...LIVE_ROOM_STATUSES]))
@@ -166,10 +222,11 @@ export class RoomService {
       if (room.status === 'in_match' || members.length >= room.capacity) {
         throw new AppError('ROOM_FULL', 'This room is full');
       }
-      await this.#refuseIfInAnotherRoom(tx, playerId, room.id);
+      await this.#refuseIfInAnotherRoom(tx, playerId, room.id, changes);
 
       await this.#insertMember(tx, { roomId: room.id, playerId, role: 'player', joinedAt: now });
       const touched = await this.#touch(tx, room.id, now);
+      changes.push({ roomId: room.id, left: [], ended: false });
       return this.#view(tx, touched, playerId);
     });
   }
@@ -207,23 +264,22 @@ export class RoomService {
   /**
    * Leaves the room. The last member out closes it; if the host leaves, the longest-present
    * member becomes host. Leaving again is a no-op. Refused during a match until forfeits
-   * exist (M4-3).
+   * exist (M4-3). Returns the room sequence number after the change.
    */
-  async leave(playerId: string, roomId: string): Promise<void> {
-    await this.#db.transaction(async (tx) => {
+  async leave(playerId: string, roomId: string): Promise<{ seq: number }> {
+    return this.#mutate(async (tx, changes) => {
       const room = await this.#lockForMember(tx, playerId, roomId);
       const members = await this.#currentMembers(tx, room.id);
       const me = members.find((m) => m.playerId === playerId);
-      if (me === undefined) return;
+      if (me === undefined) return { seq: room.seq };
       if (room.status === 'in_match') {
         throw new AppError('CONFLICT', 'You cannot leave during a match');
       }
       const now = this.#now();
       if (this.#statusAt(room, now) === 'expired') {
         // Idle past its expiry: finish the job's work rather than reviving the room.
-        await tx.update(rooms).set({ status: 'expired' }).where(eq(rooms.id, room.id));
-        await releaseMembers(tx, [room.id], now);
-        return;
+        changes.push(await endRoom(tx, room.id, 'expired', now));
+        return { seq: room.seq + 1 };
       }
       await tx
         .update(roomMembers)
@@ -231,8 +287,8 @@ export class RoomService {
         .where(and(eq(roomMembers.roomId, room.id), eq(roomMembers.playerId, playerId)));
       const [next] = members.filter((m) => m.playerId !== playerId);
       if (next === undefined) {
-        await tx.update(rooms).set({ status: 'closed' }).where(eq(rooms.id, room.id));
-        return;
+        changes.push(await endRoom(tx, room.id, 'closed', now));
+        return { seq: room.seq + 1 };
       }
       if (me.role === 'host') {
         await tx
@@ -241,13 +297,74 @@ export class RoomService {
           .where(and(eq(roomMembers.roomId, room.id), eq(roomMembers.playerId, next.playerId)));
         await tx.update(rooms).set({ hostPlayerId: next.playerId }).where(eq(rooms.id, room.id));
       }
-      await this.#touch(tx, room.id, now);
+      const touched = await this.#touch(tx, room.id, now);
+      changes.push({ roomId: room.id, left: [playerId], ended: false });
+      return { seq: touched.seq };
     });
+  }
+
+  /**
+   * Sets the caller's ready flag in an open room. Setting the same value again changes
+   * nothing (same seq). Returns the room sequence number.
+   */
+  async setReady(playerId: string, roomId: string, ready: boolean): Promise<{ seq: number }> {
+    return this.#mutate(async (tx, changes) => {
+      const room = await this.#lockForMember(tx, playerId, roomId);
+      const [me] = await tx
+        .select({ ready: roomMembers.ready })
+        .from(roomMembers)
+        .where(
+          and(
+            eq(roomMembers.roomId, room.id),
+            eq(roomMembers.playerId, playerId),
+            isNull(roomMembers.leftAt),
+          ),
+        );
+      const now = this.#now();
+      if (me === undefined || !isLive(this.#statusAt(room, now))) {
+        throw new AppError('ROOM_CLOSED', 'You are not in this room');
+      }
+      if (room.status !== 'open') throw new AppError('CONFLICT', 'A match is in progress');
+      if (me.ready === ready) return { seq: room.seq };
+      await tx
+        .update(roomMembers)
+        .set({ ready })
+        .where(and(eq(roomMembers.roomId, room.id), eq(roomMembers.playerId, playerId)));
+      const touched = await this.#touch(tx, room.id, now);
+      changes.push({ roomId: room.id, left: [], ended: false });
+      return { seq: touched.seq };
+    });
+  }
+
+  /** The room as every member sees it, for `room:state`; null if there is no such room. */
+  async state(roomId: string): Promise<RoomStateView | null> {
+    const [room] = await this.#db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
+    if (room === undefined) return null;
+    return RoomStateView.parse(await this.#view(this.#db, room, null));
+  }
+
+  /** The room's current sequence number (0 if there is no such room). */
+  async seqOf(roomId: string): Promise<number> {
+    const [row] = await this.#db
+      .select({ seq: rooms.seq })
+      .from(rooms)
+      .where(eq(rooms.id, roomId))
+      .limit(1);
+    return row?.seq ?? 0;
+  }
+
+  /** Whether the player is a current member of this live room (for `room:join`). */
+  async isCurrentMember(playerId: string, roomId: string): Promise<boolean> {
+    const view = await this.get(playerId, roomId).catch((err: unknown) => {
+      if (err instanceof AppError && err.code === 'NOT_FOUND') return null;
+      throw err;
+    });
+    return view?.myRole != null && isLive(view.status);
   }
 
   /** Host only. Everyone leaves and the code becomes free. Closing again is a no-op. */
   async close(playerId: string, roomId: string): Promise<void> {
-    await this.#db.transaction(async (tx) => {
+    await this.#mutate(async (tx, changes) => {
       const room = await this.#lockForMember(tx, playerId, roomId);
       if (!isLive(room.status)) return;
       if (room.hostPlayerId !== playerId) {
@@ -256,9 +373,7 @@ export class RoomService {
       if (room.status === 'in_match') {
         throw new AppError('CONFLICT', 'The room cannot close during a match');
       }
-      const now = this.#now();
-      await tx.update(rooms).set({ status: 'closed' }).where(eq(rooms.id, room.id));
-      await releaseMembers(tx, [room.id], now);
+      changes.push(await endRoom(tx, room.id, 'closed', this.#now()));
     });
   }
 
@@ -276,7 +391,7 @@ export class RoomService {
   async #touch(tx: Transaction, roomId: string, now: Date): Promise<RoomRow> {
     const [room] = await tx
       .update(rooms)
-      .set({ expiresAt: this.#expiry(now) })
+      .set({ expiresAt: this.#expiry(now), seq: nextSeq })
       .where(eq(rooms.id, roomId))
       .returning();
     if (room === undefined) throw new Error('room vanished inside its transaction');
@@ -307,6 +422,7 @@ export class RoomService {
     tx: Transaction,
     playerId: string,
     exceptRoomId: string | null,
+    changes: RoomChange[],
   ): Promise<void> {
     const [current] = await tx
       .select({ room: rooms })
@@ -323,9 +439,10 @@ export class RoomService {
         .where(eq(rooms.id, current.room.id))
         .for('update');
       if (stale?.status === 'open' && stale.expiresAt <= now) {
-        await tx.update(rooms).set({ status: 'expired' }).where(eq(rooms.id, stale.id));
+        changes.push(await endRoom(tx, stale.id, 'expired', now));
+      } else {
+        await releaseMembers(tx, [current.room.id], now);
       }
-      await releaseMembers(tx, [current.room.id], now);
       return;
     }
     throw new AppError('CONFLICT', 'You are already in a room', {
@@ -374,16 +491,18 @@ export class RoomService {
       .orderBy(sql`${roomMembers.role} = 'host' desc`, asc(roomMembers.joinedAt));
   }
 
-  async #view(db: Db, room: RoomRow, viewerId: string): Promise<RoomView> {
+  /** `viewerId` null = the shared view sent to the room (every receiver is a member). */
+  async #view(db: Db, room: RoomRow, viewerId: string | null): Promise<RoomView> {
     const members = await this.#currentMembers(db, room.id);
     const me = members.find((m) => m.playerId === viewerId);
     const status = this.#statusAt(room, this.#now());
-    const shareable = me !== undefined && isLive(status);
+    const shareable = (viewerId === null || me !== undefined) && isLive(status);
     return {
       id: room.id,
       gameId: room.gameId,
       capacity: room.capacity,
       status,
+      seq: room.seq,
       members: members.map((m): RoomMemberView => ({
         handle: m.handle,
         nickname: m.moderationStatus === 'hidden' ? null : (m.nickname ?? null),

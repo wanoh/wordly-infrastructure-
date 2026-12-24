@@ -57,6 +57,13 @@
       "when": 1798144595183,
       "tag": "0007_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798146574395,
+      "tag": "0008_room_seq",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { Queue, Worker, type ConnectionOptions, type Job } from 'bullmq';
 import type { Logger } from 'pino';
 import type { Database } from '../infra/db.ts';
-import { expireIdleRooms } from '../modules/matches/room.service.ts';
+import { expireIdleRooms, type RoomChange } from '../modules/matches/room.service.ts';
 
 /** Repeating housekeeping jobs (Backend PRD §1: BullMQ, run by the `worker` process). */
 export const MAINTENANCE_QUEUE = 'maintenance';
@@ -14,6 +14,8 @@ export interface MaintenanceOptions {
   db: Database;
   logger: Logger;
   roomSweepEveryMs: number;
+  /** Receives expired rooms after commit, to tell their sockets (`room:state`). */
+  publishRoomChanges?: (changes: readonly RoomChange[]) => void;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -45,9 +47,12 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
     async (job: Job) => {
       switch (job.name) {
         case MAINTENANCE_JOBS.roomsExpire: {
-          const expired = await expireIdleRooms(db, now());
-          if (expired > 0) logger.info({ expired }, 'idle rooms expired');
-          return { expired };
+          const changes = await expireIdleRooms(db, now());
+          if (changes.length > 0) {
+            logger.info({ expired: changes.length }, 'idle rooms expired');
+            options.publishRoomChanges?.(changes);
+          }
+          return { expired: changes.length };
         }
         default:
           throw new Error(`unknown maintenance job ${job.name}`);

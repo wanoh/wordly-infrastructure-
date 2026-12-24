@@ -124,6 +124,13 @@ export const EnvSchema = z
     /** Wrong codes before joining is locked, and for how long (Backend PRD §14: 20, 15 min). */
     ROOM_JOIN_LOCKOUT_FAILURES: z.coerce.number().int().min(1).default(20),
     ROOM_JOIN_LOCKOUT_SECONDS: z.coerce.number().int().min(60).default(900),
+    /** Socket client events allowed per player per window (all events; guesses get their own). */
+    SOCKET_EVENTS_PER_WINDOW: z.coerce.number().int().min(1).default(30),
+    SOCKET_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).default(10),
+    /** An open socket re-checks its session at most this often (logout ends it). */
+    SOCKET_REAUTH_SECONDS: z.coerce.number().int().min(5).default(60),
+    /** A socket counts as present this long after its last heartbeat (every TTL / 3). */
+    PRESENCE_TTL_SECONDS: z.coerce.number().int().min(3).default(30),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

@@ -346,6 +346,23 @@ describe('POST /v1/rooms/join', () => {
   });
 });
 
+describe('room seq', () => {
+  it('rises with every change and stays put on reads', async () => {
+    const host = await newPlayer();
+    const room = await hostRoom(host);
+    expect(room.seq).toBe(1);
+    const guest = await newPlayer();
+    const joined = RoomView.parse((await join(guest, { code: room.code })).body);
+    expect(joined.seq).toBe(2);
+    expect(RoomView.parse((await join(guest, { code: room.code })).body).seq).toBe(2);
+    expect(RoomView.parse((await get(host, `/v1/rooms/${room.id}`)).body).seq).toBe(2);
+    await post(guest, `/v1/rooms/${room.id}/leave`);
+    expect(RoomView.parse((await get(host, `/v1/rooms/${room.id}`)).body).seq).toBe(3);
+    await post(host, `/v1/rooms/${room.id}/close`);
+    expect(RoomView.parse((await get(host, `/v1/rooms/${room.id}`)).body).seq).toBe(4);
+  });
+});
+
 describe('GET /v1/rooms/:id', () => {
   it('is for members and past members only; code and invite only for current members', async () => {
     const host = await newPlayer();
@@ -440,7 +457,12 @@ describe('idle expiry', () => {
       // A stale membership does not block a new room.
       expect((await createRoom(guest)).status).toBe(201);
 
-      expect(await expireIdleRooms(db, clock)).toBeGreaterThanOrEqual(1);
+      // The guest's new room already expired the stale one inline; the sweep takes the
+      // other idle rooms of this file, each as one ended change.
+      const changes = await expireIdleRooms(db, clock);
+      expect(changes.length).toBeGreaterThan(0);
+      expect(changes.every((c) => c.ended)).toBe(true);
+      expect(changes.map((c) => c.roomId)).not.toContain(room.id);
       const [row] = await db.select().from(rooms).where(eq(rooms.id, room.id));
       expect(row?.status).toBe('expired');
       const members = await db.select().from(roomMembers).where(eq(roomMembers.roomId, room.id));

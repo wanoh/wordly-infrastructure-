@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { ErrorCode } from './errors.js';
 import { IsoDateTime, Uuid } from './primitives.js';
+import { RoomStateView } from './rooms.js';
+
+/** Socket.IO namespace for rooms and matches (Backend PRD §8). */
+export const SOCKET_NAMESPACE = '/play';
 
 /** Backend PRD §8: client → server events on namespace `/play`. */
 export const SOCKET_CLIENT_EVENTS = [
@@ -46,3 +50,42 @@ export function socketAck<D extends z.ZodType>(data: D) {
     z.object({ ok: z.literal(false), error: z.object({ code: ErrorCode }) }),
   ]);
 }
+
+// ---------------------------------------------------------------------------------------
+// Room events (M4-2). Match payloads (`match:*` except presence) arrive with M4-3.
+
+/** `room:join {roomId}`: the player must already be a member (joined over REST). */
+export const RoomJoinEvent = z.strictObject({ roomId: Uuid });
+export type RoomJoinEvent = z.output<typeof RoomJoinEvent>;
+
+/** `room:ready {ready}` for the room this socket has joined. */
+export const RoomReadyEvent = z.strictObject({ ready: z.boolean() });
+export type RoomReadyEvent = z.output<typeof RoomReadyEvent>;
+
+/** `room:leave {roomId}`: leaves the room (same as `POST /rooms/:id/leave`). */
+export const RoomLeaveEvent = z.strictObject({ roomId: Uuid });
+export type RoomLeaveEvent = z.output<typeof RoomLeaveEvent>;
+
+/** Ack data of `room:join`: the room now, and which members have a live connection. */
+export const RoomJoinAck = z.object({
+  room: RoomStateView,
+  connected: z.array(z.string().min(1)),
+});
+export type RoomJoinAck = z.output<typeof RoomJoinAck>;
+
+/** Ack data of `room:ready` and `room:leave`: the room sequence number after the change. */
+export const RoomChangeAck = z.object({ seq: z.int().min(0) });
+export type RoomChangeAck = z.output<typeof RoomChangeAck>;
+
+/** `match:player_presence` payload (lobby and match). */
+export const PlayerPresencePayload = z.object({
+  playerHandle: z.string().min(1),
+  connected: z.boolean(),
+});
+export type PlayerPresencePayload = z.output<typeof PlayerPresencePayload>;
+
+/** Server events whose payload is defined so far, with their envelopes. */
+export const RoomStateEnvelope = socketEnvelope(RoomStateView);
+export type RoomStateEnvelope = z.output<typeof RoomStateEnvelope>;
+export const PlayerPresenceEnvelope = socketEnvelope(PlayerPresencePayload);
+export type PlayerPresenceEnvelope = z.output<typeof PlayerPresenceEnvelope>;

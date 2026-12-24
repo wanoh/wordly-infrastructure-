@@ -14,7 +14,7 @@ import { byIp, rateLimit, type RateLimiter } from '../../http/rate-limit.ts';
 import { sendJson } from '../../http/respond.ts';
 import type { Database } from '../../infra/db.ts';
 import type { SessionAuthenticator } from '../identity/session.service.ts';
-import type { RoomService } from './room.service.ts';
+import type { RoomChange, RoomService } from './room.service.ts';
 
 export interface RoomsRouterOptions {
   db: Database;
@@ -54,11 +54,13 @@ export function roomsRouter(options: RoomsRouterOptions): Router {
     const key = idempotencyKeyOf(req);
     const input = CreateRoomRequest.parse(req.body);
     const playerId = authOf(req).playerId;
+    const changes: RoomChange[] = [];
     const outcome = await idempotent(
       db,
       { scope: 'rooms.create', playerId, key, request: input, schema: RoomView },
-      (tx) => service.create(tx, playerId, input),
+      (tx) => service.create(tx, playerId, input, changes),
     );
+    service.publish(changes);
     sendJson(res, RoomView, outcome.body, outcome.status);
   });
 
@@ -109,6 +111,7 @@ export function roomsRouter(options: RoomsRouterOptions): Router {
 
   router.post('/rooms/:id/leave', auth, async (req, res) => {
     await service.leave(authOf(req).playerId, roomIdOf(req.params));
+    // The new seq is in the `room:state` event members receive.
     res.status(204).end();
   });
 
