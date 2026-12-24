@@ -14,3 +14,5 @@ shared/contracts/manifest.json
 shared/contracts/src/generated/**
 **/out/**
 **/next-env.d.ts
+# Hardhat Ignition journal and artifacts (tool output, read back by Ignition)
+smartContracts/ignition/deployments/

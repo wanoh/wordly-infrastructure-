@@ -63,6 +63,11 @@ envVarGroups:
         value: wordplay-api-staging.onrender.com
       - key: CHAIN_ID
         value: '11142220'
+      # WalletProof on Celo Sepolia (smartContracts/deployments/11142220.json). Public values.
+      - key: WALLET_PROOF_ADDRESS
+        value: '0x2307a82B193de1bACD47fd304b7063B3A0F9032D'
+      - key: CHAIN_RPC_URL
+        value: https://forno.celo-sepolia.celo-testnet.org
       - key: DAILY_TZ
         value: UTC
       - key: LOG_LEVEL

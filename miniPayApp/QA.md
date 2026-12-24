@@ -41,17 +41,24 @@ phone (MiniPay) ──https──▶ ngrok ──▶ preview :3000 ──┬─ 
    **Use Testnet** (Celo Sepolia, 11142220).
 3. **Testnet funds.** For MINI-011 the wallet needs a little Sepolia stablecoin to pay the
    network fee. Use the Celo Sepolia faucet linked from docs.celo.org.
-4. **WalletProof on Sepolia (needed for MINI-011 only).** It is not deployed yet. With a
-   funded deployer key:
+4. **WalletProof on Sepolia** (needed for MINI-011). Deployed 2026-12-24 at
+   `0x2307a82B193de1bACD47fd304b7063B3A0F9032D`, verified on
+   [Blockscout](https://celo-sepolia.blockscout.com/address/0x2307a82B193de1bACD47fd304b7063B3A0F9032D#code)
+   and Sourcify (record: `smartContracts/deployments/11142220.json`). Put these in
+   `backend/.env` (Render staging has them in `render.yaml`):
+   ```sh
+   WALLET_PROOF_ADDRESS=0x2307a82B193de1bACD47fd304b7063B3A0F9032D
+   CHAIN_RPC_URL=https://forno.celo-sepolia.celo-testnet.org
+   ```
+   To redeploy (a new address means updating both places):
    ```sh
    cd smartContracts
-   pnpm exec hardhat keystore set CELO_SEPOLIA_DEPLOYER_PRIVATE_KEY   # or export it
-   pnpm exec hardhat ignition deploy ignition/modules/WalletProof.ts --network celoSepolia --verify
+   export CELO_SEPOLIA_DEPLOYER_PRIVATE_KEY=…   # or: pnpm exec hardhat keystore set …
+   pnpm exec hardhat ignition deploy ignition/modules/WalletProof.ts --network celoSepolia
+   pnpm exec hardhat verify blockscout --network celoSepolia --build-profile production <address>
    node --experimental-strip-types scripts/record-deployment.ts --chain 11142220 --contract WalletProof
    pnpm export
    ```
-   Commit `deployments/11142220.json` and the regenerated manifest. Then set
-   `WALLET_PROOF_ADDRESS` and `CHAIN_RPC_URL` in `backend/.env`.
 
 ## 3. Each QA session
 
