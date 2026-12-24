@@ -15,5 +15,15 @@ export const manifest: ContractsManifest = {
       "abiSha256": "068fdfccf00fc2276e2ded11a9fe88d5a40519ff27dd8774032584ca7c7e96a8"
     }
   },
-  "deployments": {}
+  "deployments": {
+    "11142220": {
+      "WalletProof": {
+        "address": "0x2307a82b193de1bacd47fd304b7063b3a0f9032d",
+        "txHash": "0x931b508089dd1c6edc0c3f11edfa076f918b38e49cbc2f49ac345e36b6cbb038",
+        "blockNumber": 44856101,
+        "compiler": "solc 0.8.39 (cancun, optimizer 200)",
+        "commit": "6942326fddab56ff09f220b68ec49af5793b270b"
+      }
+    }
+  }
 };
