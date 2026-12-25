@@ -121,6 +121,7 @@ async function startJobs(
     publishRoomChanges: deps.publishRoomChanges,
     sweepMatches: () => deps.matches.sweep(),
     matchSweepEveryMs: config.MATCH_SWEEP_SECONDS * 1000,
+    ledgerInvariantPattern: config.LEDGER_INVARIANT_CRON,
   });
   const matchWorker = startMatchWorker({ connection, matches: deps.matches, logger });
   logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');

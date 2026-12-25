@@ -71,6 +71,13 @@
       "when": 1798149077530,
       "tag": "0009_matches",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798202880395,
+      "tag": "0010_economy_ledger",
+      "breakpoints": true
     }
   ]
 }

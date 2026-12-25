@@ -1,6 +1,7 @@
 import { Queue, Worker, type ConnectionOptions, type Job } from 'bullmq';
 import type { Logger } from 'pino';
 import type { Database } from '../infra/db.ts';
+import { checkLedgerInvariant } from '../modules/economy/ledger-invariant.ts';
 import { expireIdleRooms, type RoomChange } from '../modules/matches/room.service.ts';
 
 /** Repeating housekeeping jobs (Backend PRD §1: BullMQ, run by the `worker` process). */
@@ -9,6 +10,7 @@ export const MAINTENANCE_QUEUE = 'maintenance';
 export const MAINTENANCE_JOBS = {
   roomsExpire: 'rooms.expire',
   matchesSweep: 'matches.sweep',
+  ledgerInvariant: 'ledger.invariant',
 } as const;
 
 export interface MaintenanceOptions {
@@ -22,6 +24,8 @@ export interface MaintenanceOptions {
   /** Applies match starts and deadlines whose timers were lost (backstop for M4-3). */
   sweepMatches?: () => Promise<number>;
   matchSweepEveryMs?: number;
+  /** Cron pattern (UTC) of the gem ledger check (Backend PRD §4.4: nightly); unset = off. */
+  ledgerInvariantPattern?: string;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -55,6 +59,14 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
     );
   }
 
+  if (options.ledgerInvariantPattern !== undefined) {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.ledgerInvariant,
+      { pattern: options.ledgerInvariantPattern, tz: 'UTC' },
+      { name: MAINTENANCE_JOBS.ledgerInvariant, opts: { removeOnComplete: 30, removeOnFail: 100 } },
+    );
+  }
+
   const worker = new Worker(
     MAINTENANCE_QUEUE,
     async (job: Job) => {
@@ -71,6 +83,31 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
           const moved = (await options.sweepMatches?.()) ?? 0;
           if (moved > 0) logger.warn({ moved }, 'match timers caught up by the sweep');
           return { moved };
+        }
+        case MAINTENANCE_JOBS.ledgerInvariant: {
+          const check = await checkLedgerInvariant(db);
+          const found = check.discrepancies.length;
+          if (found > 0) {
+            // Pages (Backend PRD §13). Ids are internal UUIDs; no amounts or personal data.
+            logger.error(
+              {
+                alert: 'ledger_invariant_failed',
+                discrepancies: found,
+                sample: check.discrepancies.slice(0, 5),
+              },
+              'gem ledger invariant failed',
+            );
+          } else {
+            logger.info(
+              { accounts: check.accounts, transactions: check.transactions },
+              'gem ledger invariant holds',
+            );
+          }
+          return {
+            accounts: check.accounts,
+            transactions: check.transactions,
+            discrepancies: found,
+          };
         }
         default:
           throw new Error(`unknown maintenance job ${job.name}`);

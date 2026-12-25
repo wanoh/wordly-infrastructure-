@@ -1,5 +1,6 @@
 export * from './analytics.js';
 export * from './auth.js';
+export * from './economy.js';
 export * from './errors.js';
 export * from './features.js';
 export * from './games.js';
