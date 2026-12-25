@@ -41,6 +41,13 @@ export const PublicEnvSchema = z
      */
     NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: z.enum(['true', 'false']).default('false'),
     /**
+     * Optional wrapper for room invite links, e.g. a MiniPay deeplink that opens the app;
+     * `{url}` is replaced by the encoded `https://<app>/join/<token>`. Unset: the plain link.
+     */
+    NEXT_PUBLIC_INVITE_URL_TEMPLATE: httpsUrl
+      .refine((value) => value.includes('{url}'), { error: 'must contain {url}' })
+      .optional(),
+    /**
      * Optional feeCurrency hint for the WalletProof transaction (a stablecoin or its fee
      * adapter on NEXT_PUBLIC_CHAIN_ID). Unset: MiniPay picks the stablecoin the player holds.
      */
@@ -124,6 +131,7 @@ export function publicEnv(): PublicEnv {
     NEXT_PUBLIC_SUPPORT_WHATSAPP_URL: unsetIfBlank(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_URL),
     NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: process.env.NEXT_PUBLIC_ALLOW_INJECTED_WALLETS,
     NEXT_PUBLIC_PROOF_FEE_CURRENCY: process.env.NEXT_PUBLIC_PROOF_FEE_CURRENCY,
+    NEXT_PUBLIC_INVITE_URL_TEMPLATE: unsetIfBlank(process.env.NEXT_PUBLIC_INVITE_URL_TEMPLATE),
   });
   return cached;
 }

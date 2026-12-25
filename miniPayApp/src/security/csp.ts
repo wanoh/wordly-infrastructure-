@@ -22,7 +22,13 @@ export interface ManifestEntry {
 export function networkManifest(origins: NetworkOrigins): ManifestEntry[] {
   const entries: ManifestEntry[] = [
     { origin: 'self', purpose: 'App HTML, JS, CSS, fonts and images (static export)' },
-    { origin: origins.api, purpose: 'Wordplay API (REST, cookies)' },
+    {
+      origin: origins.api,
+      purpose:
+        origins.socket === origins.api
+          ? 'Wordplay API (REST, cookies) and realtime (Socket.IO over WebSocket)'
+          : 'Wordplay API (REST, cookies)',
+    },
   ];
   if (origins.socket !== undefined && origins.socket !== origins.api) {
     entries.push({ origin: origins.socket, purpose: 'Wordplay realtime (Socket.IO)' });

@@ -28,7 +28,8 @@ if (
 ) {
   throw new Error("MINIPAY_FRAME_ANCESTORS must be 'none', 'self' or https origins");
 }
-const origins = { api: env.NEXT_PUBLIC_API_ORIGIN };
+// Socket.IO runs on the API origin (`/socket.io/`): its ws(s): variant joins connect-src.
+const origins = { api: env.NEXT_PUBLIC_API_ORIGIN, socket: env.NEXT_PUBLIC_API_ORIGIN };
 
 const files = await listFiles(OUT);
 const maps = files.filter((f) => f.endsWith('.map'));

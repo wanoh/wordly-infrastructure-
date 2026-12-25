@@ -118,6 +118,23 @@ Mark each cell ✅ pass, ❌ fail (add a note in section 5) or ⏭️ skipped (w
 | 16 | Colour-blind mode | Settings → colour-blind palette on; play a guess | Tiles use the other palette and keep their marks | | |
 | 17 | Sign out | Settings → Sign out → Sign in again | Signed-out screen; signing in again needs no proof on the same phone | | |
 
+### MINI-007 head-to-head (M4-5): two phones, A and B
+
+Both phones on the same QA session (§3). The preview proxy forwards `/socket.io/` WebSocket
+upgrades, so nothing else is needed.
+
+| # | Check | Steps | Expected | A | B |
+|---|---|---|---|---|---|
+| 18 | Create and invite | A: Home → Play a friend → Create a room → Invite | Lobby shows A as host and the room code; share sheet opens with link and code; Copy works | | |
+| 19 | Join by link | B: open the shared link (or Load test page → `https://QA_HOST/join/<token>`) | B lands in the same lobby; A sees B appear and come online without a reload | | |
+| 20 | Join by code | Leave on B; B: Rooms → enter the code (try lower case and a typo first) | Typo: "check the code"; right code joins | | |
+| 21 | Ready and start | Both tap Ready; A taps Start | Start enabled only when full and all ready; both phones go to the match with a 3 s countdown | | |
+| 22 | Play | Both guess | Own board only; opponent strip shows **only** guesses used and solved/failed, never letters or colours; timer matches on both phones (±1 s) | | |
+| 23 | Reload mid-match | B: MiniPay reload mid-match | Same match, same guesses, timer continues | | |
+| 24 | Background mid-match | A: switch apps for ~20 s, return; then airplane mode for ~20 s with a guess typed and sent | Returns to the live state; B sees A "Away" then back; the guess lands **once** | | |
+| 25 | Results and rematch | Finish the match; both tap Rematch | Results show ranking and the answer; both back in the lobby with ready on; A starts again → new word | | |
+| 26 | Leave | B leaves during a match; then A closes the room in the lobby | B forfeits (A sees it); after Close both see "room ended" | | |
+
 ## 5. Results
 
 Copy this block once per device.
@@ -129,6 +146,7 @@ Phone / OS version:
 MiniPay version:
 Network: Celo Sepolia (Use Testnet on)
 App commit:
+Second phone (checks 18–26):
 Failures and notes (check # → what happened):
 /dev/qa report after check 10:
 ```

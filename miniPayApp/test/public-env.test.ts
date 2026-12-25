@@ -75,6 +75,15 @@ describe('parsePublicEnv', () => {
     ).toMatchObject({ NEXT_PUBLIC_SUPPORT_EMAIL: 'help@example.com' });
   });
 
+  it('takes an optional invite template that must wrap {url}', () => {
+    expect(
+      parsePublicEnv({ ...base, NEXT_PUBLIC_INVITE_URL_TEMPLATE: 'https://link.example/?u={url}' }),
+    ).toMatchObject({ NEXT_PUBLIC_INVITE_URL_TEMPLATE: 'https://link.example/?u={url}' });
+    expect(() =>
+      parsePublicEnv({ ...base, NEXT_PUBLIC_INVITE_URL_TEMPLATE: 'https://link.example/' }),
+    ).toThrow(/NEXT_PUBLIC_INVITE_URL_TEMPLATE/);
+  });
+
   it('names missing variables without echoing values', () => {
     expect(() => parsePublicEnv({})).toThrow(/NEXT_PUBLIC_API_ORIGIN/);
   });

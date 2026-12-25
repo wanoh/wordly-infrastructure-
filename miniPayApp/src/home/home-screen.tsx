@@ -18,6 +18,7 @@ import {
 import { useProfile } from '../data/profile';
 import { queryClient } from '../data/query';
 import { pickGame, pickLanguage } from '../game/use-game';
+import { pickMatchGame } from '../rooms/match-game';
 import { dailyCard, practiceCard, recentLine } from './model';
 
 export type HomeLabels = (typeof messages)['home'];
@@ -111,6 +112,7 @@ export function HomeScreen({ labels, locale }: { labels: HomeLabels; locale: str
       <Wallet labels={labels} />
       <DailyCard labels={labels} games={list} language={language} failed={games.isError} />
       <PracticeCard labels={labels} games={list} />
+      <RoomsCard labels={labels} games={list} />
       <RecentResults labels={labels} locale={locale} />
     </div>
   );
@@ -283,6 +285,26 @@ function PracticeCard({
           </Link>
         </>
       )}
+    </Card>
+  );
+}
+
+/** Head-to-head with a friend, when a game offers it (server catalogue). */
+function RoomsCard({
+  labels,
+  games,
+}: {
+  labels: HomeLabels;
+  games: readonly GameSummary[] | undefined;
+}) {
+  const t = labels.rooms;
+  if (games === undefined || pickMatchGame(games) === undefined) return null;
+  return (
+    <Card title={t.title} labelledBy="home-rooms">
+      <p className="text-ink-muted">{t.body}</p>
+      <Link href="/rooms" className={buttonClasses({ variant: 'secondary' })}>
+        {t.open}
+      </Link>
     </Card>
   );
 }
