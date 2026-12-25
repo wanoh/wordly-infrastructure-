@@ -2,6 +2,12 @@ import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-ope
 import {
   AuthSessionResponse,
   BuyCosmeticResponse,
+  CreatePurchaseRequest,
+  GemProductsResponse,
+  PaymentOptionsQuery,
+  PaymentOptionsResponse,
+  PurchaseOrderView,
+  SubmitPurchaseRequest,
   EquipRequest,
   GemBalanceView,
   InventoryView,
@@ -763,6 +769,120 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: errorResponse('VALIDATION_FAILED (item does not fit the slot)'),
       401: unauthenticated,
       403: errorResponse('FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED'),
+    },
+  });
+
+  // Payments (General PRD §11.1, Backend PRD §5.6) -----------------------------------------
+  const orderView = PurchaseOrderView.meta({ id: 'PurchaseOrderView' });
+  const orderIdParam = z.object({ orderId: Uuid });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/payments/options',
+    tags: ['payments'],
+    summary: 'Accepted stablecoins on the current chain, treasury and Add Cash deeplink',
+    description:
+      'Tokens come in preference order with config decimals asserted on-chain. An empty list means payments are unavailable right now (chain unreachable, not configured, or the web channel).',
+    ...authed,
+    request: { query: PaymentOptionsQuery },
+    responses: {
+      200: {
+        description: 'Options',
+        content: json(PaymentOptionsResponse.meta({ id: 'PaymentOptionsResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/shop/gem-products',
+    tags: ['shop'],
+    summary: 'Gem packs on sale (price in US cents)',
+    ...authed,
+    responses: {
+      200: {
+        description: 'Gem packs',
+        content: json(GemProductsResponse.meta({ id: 'GemProductsResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/purchases',
+    tags: ['payments'],
+    summary: 'Quote an order: token, amount in base units, treasury, payer and expiry',
+    description:
+      'MiniPay only. amountUnits = priceMinor × 10^(decimals − 2). The payer is the player’s linked MiniPay wallet. Gems are credited once the transfer is verified, never here.',
+    ...authed,
+    parameters: [
+      csrfHeader,
+      {
+        name: IDEMPOTENCY_HEADER,
+        in: 'header' as const,
+        required: true,
+        schema: { type: 'string' as const, format: 'uuid' },
+        description: 'Same key replays the first order',
+      },
+    ],
+    request: {
+      body: {
+        required: true,
+        content: json(CreatePurchaseRequest.meta({ id: 'CreatePurchaseRequest' })),
+      },
+    },
+    responses: {
+      201: { description: 'Order created', content: json(orderView) },
+      400: errorResponse('VALIDATION_FAILED (token not accepted)'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin, not MiniPay, or no MiniPay wallet)'),
+      404: errorResponse('NOT_FOUND (pack not on sale)'),
+      409: errorResponse('IDEMPOTENCY_CONFLICT'),
+      429: errorResponse('RATE_LIMITED'),
+      503: errorResponse('CHAIN_UNAVAILABLE (payments unavailable; try again later)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/purchases/{orderId}/submit',
+    tags: ['payments'],
+    summary: 'Report the transfer hash; queues on-chain verification',
+    description:
+      'Idempotent for the same hash. A hash after expiry is still taken: late payments go to review, never lost.',
+    ...authed,
+    ...writeParams,
+    request: {
+      params: orderIdParam,
+      body: {
+        required: true,
+        content: json(SubmitPurchaseRequest.meta({ id: 'SubmitPurchaseRequest' })),
+      },
+    },
+    responses: {
+      200: { description: 'Order', content: json(orderView) },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+      404: errorResponse('NOT_FOUND'),
+      409: errorResponse('CONFLICT (another hash, or order closed), TX_ALREADY_USED'),
+      429: errorResponse('RATE_LIMITED'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/purchases/{orderId}',
+    tags: ['payments'],
+    summary: 'My order, for status polling',
+    ...authed,
+    request: { params: orderIdParam },
+    responses: {
+      200: { description: 'Order', content: json(orderView) },
+      401: unauthenticated,
+      404: errorResponse('NOT_FOUND'),
     },
   });
 

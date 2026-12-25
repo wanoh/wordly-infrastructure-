@@ -3,6 +3,9 @@ import {
   COSMETIC_SOURCE_RULES,
   GEM_ACTOR_TYPES,
   INVENTORY_SOURCES,
+  PAYMENT_CHANNELS,
+  PURCHASE_KINDS,
+  PURCHASE_STATUSES,
   GEM_BUCKETS,
   GEM_TRANSACTION_TYPES,
   MATCH_PLAYER_STATUSES,
@@ -38,6 +41,7 @@ describe('db schema', () => {
       'games',
       'gem_accounts',
       'gem_ledger_entries',
+      'gem_products',
       'gem_transactions',
       'guesses',
       'idempotency_records',
@@ -51,6 +55,8 @@ describe('db schema', () => {
       'player_profiles',
       'player_stats',
       'players',
+      'purchase_events',
+      'purchase_orders',
       'reward_claims',
       'reward_rules',
       'room_members',
@@ -89,6 +95,12 @@ describe('db schema', () => {
     expect([...schema.DB_COSMETIC_CATEGORIES]).toEqual([...COSMETIC_CATEGORIES]);
     expect([...schema.DB_COSMETIC_SOURCE_RULES]).toEqual([...COSMETIC_SOURCE_RULES]);
     expect([...schema.DB_INVENTORY_SOURCES]).toEqual([...INVENTORY_SOURCES]);
+  });
+
+  it('mirrors the payment enums of @wordplay/schemas', () => {
+    expect([...schema.DB_PURCHASE_KINDS]).toEqual([...PURCHASE_KINDS]);
+    expect([...schema.DB_PURCHASE_STATUSES]).toEqual([...PURCHASE_STATUSES]);
+    expect([...schema.DB_PAYMENT_CHANNELS]).toEqual([...PAYMENT_CHANNELS]);
   });
 
   it('sqlList quotes and escapes values', () => {

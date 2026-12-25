@@ -1,4 +1,4 @@
-import { Address, ChainId, LEGAL_DOCUMENT_VERSIONS } from '@wordplay/schemas';
+import { Address, ChainId, LEGAL_DOCUMENT_VERSIONS, PaymentTokenView } from '@wordplay/schemas';
 import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
@@ -16,6 +16,34 @@ const originList = z
       .filter(Boolean),
   )
   .pipe(z.array(origin).min(1, 'at least one origin is required'));
+
+/**
+ * `PAYMENT_TOKENS_JSON` (Backend PRD §3): accepted stablecoins per chain id, in preference
+ * order, e.g. `{"11142220":[{"symbol":"USDm","address":"0x…","decimals":18}]}`. Decimals are
+ * asserted against the contracts at boot (CLAUDE.md rule 6).
+ */
+const paymentTokens = z
+  .string()
+  .transform((value, ctx) => {
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'must be JSON' });
+      return z.NEVER;
+    }
+  })
+  .pipe(
+    z
+      .record(z.string().regex(/^\d+$/u, 'keys are chain ids'), z.array(PaymentTokenView))
+      .superRefine((byChain, ctx) => {
+        for (const [chain, tokens] of Object.entries(byChain)) {
+          const dup = (values: string[]) => new Set(values).size !== values.length;
+          if (dup(tokens.map((t) => t.symbol)) || dup(tokens.map((t) => t.address))) {
+            ctx.addIssue({ code: 'custom', path: [chain], message: 'duplicate token' });
+          }
+        }
+      }),
+  );
 
 const timeZone = z.string().refine(
   (tz) => {
@@ -80,6 +108,17 @@ export const EnvSchema = z
     WALLET_PROOF_ADDRESS: Address.optional(),
     /** JSON-RPC endpoint for CHAIN_ID (required with WALLET_PROOF_ADDRESS). */
     CHAIN_RPC_URL: z.url({ protocol: /^https?$/u }).optional(),
+    /** Payments (General PRD §11.1, D-02). Unset treasury → payments answer CHAIN_UNAVAILABLE. */
+    TREASURY_ADDRESS: Address.optional(),
+    PAYMENT_TOKENS_JSON: paymentTokens.default({}),
+    /** Blocks a payment must be buried under before fulfilment (General PRD §11.1: 3). */
+    PAYMENT_CONFIRMATIONS: z.coerce.number().int().min(1).max(64).default(3),
+    /** How long a quoted order may be paid (General PRD §11.1: 15 minutes). */
+    PAYMENT_ORDER_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    /** Orders a player may create per minute. */
+    PURCHASES_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+    /** MiniPay Add Cash deeplink shown when a balance is too low (docs.minipay.xyz). */
+    MINIPAY_ADD_CASH_DEEPLINK: z.url({ protocol: /^https$/u }).optional(),
     /** Blocks a `prove` tx must be buried under before it counts (Backend PRD §6.2 "N"). */
     PROOF_CONFIRMATIONS: z.coerce.number().int().min(1).max(64).default(3),
     /** How long after challenge expiry a submitted proof may still confirm (PRD: 5 min). */
@@ -172,6 +211,22 @@ export const EnvSchema = z
         path: ['CHAIN_RPC_URL'],
         message: 'is required when WALLET_PROOF_ADDRESS is set',
       });
+    }
+    if (env.TREASURY_ADDRESS !== undefined) {
+      if (env.CHAIN_RPC_URL === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CHAIN_RPC_URL'],
+          message: 'is required when TREASURY_ADDRESS is set',
+        });
+      }
+      if ((env.PAYMENT_TOKENS_JSON[String(env.CHAIN_ID)] ?? []).length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PAYMENT_TOKENS_JSON'],
+          message: 'needs at least one token for CHAIN_ID when TREASURY_ADDRESS is set',
+        });
+      }
     }
     if (env.NODE_ENV !== 'production') return;
     const insecure = (value: string) => {

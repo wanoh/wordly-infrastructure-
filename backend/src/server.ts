@@ -10,6 +10,7 @@ import { startMaintenance } from './jobs/maintenance.ts';
 import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
 import { InventoryService } from './modules/inventory/inventory.service.ts';
+import type { PaymentTokens } from './modules/payments/payment-tokens.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
@@ -69,6 +70,8 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     },
   });
 
+  await verifyPaymentTokens(api.paymentTokens, logger);
+
   const server = createServer(api.app);
   const realtime = api.attachRealtime(server);
   server.listen(config.PORT, () => {
@@ -100,6 +103,28 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
+}
+
+/**
+ * Boot-time token assertion (CLAUDE.md rule 6). A config that disagrees with the contracts
+ * stops the process; an unreachable RPC only leaves payments unavailable (acceptance 10),
+ * and the next payment request retries.
+ */
+async function verifyPaymentTokens(tokens: PaymentTokens, logger: Logger): Promise<void> {
+  try {
+    const state = await tokens.verify();
+    if (state === 'mismatch') {
+      logger.fatal({ mismatches: tokens.mismatches }, 'payment tokens do not match the chain');
+      process.exit(1);
+    }
+    logger.info({ state, tokens: tokens.all.map((t) => t.symbol) }, 'payment tokens');
+  } catch (err) {
+    // Never log the RPC URL: hosted RPC URLs often embed an API key.
+    logger.warn(
+      { errName: err instanceof Error ? err.name : 'unknown' },
+      'payment tokens not verified (chain unreachable); payments unavailable until it answers',
+    );
+  }
 }
 
 interface Jobs {

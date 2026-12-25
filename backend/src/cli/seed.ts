@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { seedCosmetics } from '../db/seeds/cosmetics.ts';
 import { seedGames } from '../db/seeds/games.ts';
+import { seedGemProducts } from '../db/seeds/gem-products.ts';
 import { seedPlans } from '../db/seeds/plans.ts';
 import { seedRewards } from '../db/seeds/rewards.ts';
 import { cliDatabase, fail } from './common.ts';
@@ -9,7 +10,7 @@ import { cliDatabase, fail } from './common.ts';
  * `seed:all` / `seed:plans` (CLAUDE.md commands): idempotent reference data needed in every
  * environment. Word lists and schedules are separate, deliberate steps.
  */
-const SEEDS = ['games', 'plans', 'rewards', 'cosmetics'] as const;
+const SEEDS = ['games', 'plans', 'rewards', 'cosmetics', 'gem-products'] as const;
 const { values } = parseArgs({ options: { only: { type: 'string' } } });
 const only = values.only;
 if (only !== undefined && !(SEEDS as readonly string[]).includes(only)) {
@@ -29,6 +30,9 @@ try {
   }
   if (only === undefined || only === 'cosmetics') {
     process.stdout.write(`cosmetics: ${await seedCosmetics(db)} new items\n`);
+  }
+  if (only === undefined || only === 'gem-products') {
+    process.stdout.write(`gem products: ${await seedGemProducts(db)} new packs\n`);
   }
 } finally {
   await pool.end();

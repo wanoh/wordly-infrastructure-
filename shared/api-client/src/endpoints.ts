@@ -1,4 +1,10 @@
 import {
+  CreatePurchaseRequest,
+  GemProductsResponse,
+  PaymentOptionsQuery,
+  PaymentOptionsResponse,
+  PurchaseOrderView,
+  SubmitPurchaseRequest,
   BuyCosmeticResponse,
   EquipRequest,
   GemBalanceView,
@@ -361,6 +367,50 @@ export const ENDPOINTS = {
     response: InventoryView,
     auth: true,
     // Setting a slot to the same item again is a no-op.
+    retrySafe: true,
+  }),
+
+  // Payments (Backend PRD §5.6). The server quotes; the app only sends the transfer.
+  getPaymentOptions: endpoint({
+    method: 'GET',
+    path: '/v1/payments/options',
+    query: PaymentOptionsQuery,
+    response: PaymentOptionsResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  listGemProducts: endpoint({
+    method: 'GET',
+    path: '/v1/shop/gem-products',
+    response: GemProductsResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  createPurchase: endpoint({
+    method: 'POST',
+    path: '/v1/purchases',
+    body: CreatePurchaseRequest,
+    response: PurchaseOrderView,
+    auth: true,
+    idempotent: true,
+    retrySafe: true,
+  }),
+  submitPurchase: endpoint({
+    method: 'POST',
+    path: '/v1/purchases/{orderId}/submit',
+    params: z.object({ orderId: Uuid }),
+    body: SubmitPurchaseRequest,
+    response: PurchaseOrderView,
+    auth: true,
+    // The same hash again answers the current order.
+    retrySafe: true,
+  }),
+  getPurchase: endpoint({
+    method: 'GET',
+    path: '/v1/purchases/{orderId}',
+    params: z.object({ orderId: Uuid }),
+    response: PurchaseOrderView,
+    auth: true,
     retrySafe: true,
   }),
 

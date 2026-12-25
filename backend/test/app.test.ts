@@ -237,6 +237,11 @@ describe('openapi', () => {
       '/v1/shop/cosmetics/{itemId}/buy',
       '/v1/inventory',
       '/v1/inventory/equipped',
+      '/v1/payments/options',
+      '/v1/shop/gem-products',
+      '/v1/purchases',
+      '/v1/purchases/{orderId}/submit',
+      '/v1/purchases/{orderId}',
     ]);
   });
 

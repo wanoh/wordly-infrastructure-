@@ -7,6 +7,7 @@ export * from './features.js';
 export * from './games.js';
 export * from './health.js';
 export * from './matches.js';
+export * from './payments.js';
 export * from './primitives.js';
 export * from './profile.js';
 export * from './rooms.js';
