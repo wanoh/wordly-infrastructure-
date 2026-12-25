@@ -1,0 +1,37 @@
+{
+  "chainId": 11142220,
+  "recordedAt": "2026-12-25T18:11:28.116Z",
+  "source": "https://forno.celo-sepolia.celo-testnet.org",
+  "receipts": {
+    "USDC": {
+      "token": "0x01c5c0122039549ad1493b8220cabedd739bc44e",
+      "decimals": 6,
+      "transactionHash": "0xd789b76fa73045f9935695b728c67a2f812b41aaa4c26919efa7496e29faf682",
+      "status": "success",
+      "to": "0x01c5c0122039549ad1493b8220cabedd739bc44e",
+      "blockNumber": "44938287",
+      "blockTimestamp": 1798222275,
+      "headAtRecording": "44938297",
+      "type": "eip1559",
+      "feeCurrency": null,
+      "logs": [
+        {
+          "address": "0x01c5c0122039549ad1493b8220cabedd739bc44e",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x00000000000000000000000028d450238851c78f320fa8cc21b73e35a7e3e5bc",
+            "0x000000000000000000000000f09119a15cf1cae58db292eec13724bb4a9c4cfa"
+          ],
+          "data": "0x0000000000000000000000000000000000000000000000000000000001312d00",
+          "logIndex": 0
+        }
+      ],
+      "transfer": {
+        "logIndex": 0,
+        "from": "0x28d450238851c78f320fa8cc21b73e35a7e3e5bc",
+        "to": "0xf09119a15cf1cae58db292eec13724bb4a9c4cfa",
+        "value": "20000000"
+      }
+    }
+  }
+}

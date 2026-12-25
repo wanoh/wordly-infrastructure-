@@ -5,6 +5,12 @@
     "gas-custom-errors": "error",
     "no-console": "error",
     "use-natspec": "off",
-    "func-name-mixedcase": "off"
+    "func-name-mixedcase": "off",
+    "func-visibility": [
+      "error",
+      {
+        "ignoreConstructors": true
+      }
+    ]
   }
 }
