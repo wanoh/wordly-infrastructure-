@@ -13,7 +13,7 @@ import {
   wallets,
 } from '../../db/schema/index.ts';
 import { PG_UNIQUE_VIOLATION, isConstraintViolation } from '../../db/pg-error.ts';
-import type { ChainReader } from '../../infra/chain.ts';
+import type { ReceiptReader } from '../../infra/chain.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { AppError } from '../../http/errors.ts';
 import {
@@ -46,7 +46,7 @@ export interface MiniPayAuthOptions {
   walletProofAddress: `0x${string}` | undefined;
   challengeTtlSeconds: number;
   /** Chain access for proof receipts; unset → proof endpoints answer CHAIN_UNAVAILABLE. */
-  chain?: ChainReader | undefined;
+  chain?: ReceiptReader | undefined;
   /** Blocks a `prove` tx must be buried under (Backend PRD §6.2 "N"). */
   proofConfirmations?: number;
   /** How long after challenge expiry a submitted proof may still confirm. */
@@ -72,7 +72,7 @@ export class MiniPayAuthService {
   readonly #pepper: string;
   readonly #proofAddress: `0x${string}` | undefined;
   readonly #challengeTtlMs: number;
-  readonly #chain: ChainReader | undefined;
+  readonly #chain: ReceiptReader | undefined;
   readonly #confirmations: number;
   readonly #graceMs: number;
   readonly #onChainError: (err: unknown) => void;
@@ -307,7 +307,7 @@ export class MiniPayAuthService {
   }
 
   /** Proof contract + chain reader, or 503 when this environment has none. */
-  #proofChain(): { contract: Hex; chain: ChainReader } {
+  #proofChain(): { contract: Hex; chain: ReceiptReader } {
     if (this.#proofAddress === undefined || this.#chain === undefined) {
       throw new AppError('CHAIN_UNAVAILABLE', 'Wallet proof is not available yet');
     }

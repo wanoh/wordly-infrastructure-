@@ -22,7 +22,7 @@ import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
 import { hashDeviceCredential } from '../../src/modules/identity/credentials.ts';
-import type { ChainReader } from '../../src/infra/chain.ts';
+import type { ReceiptReader } from '../../src/infra/chain.ts';
 import type { ProofReceipt } from '../../src/modules/identity/wallet-proof.ts';
 import { WordSets } from '../../src/modules/games/word-sets.ts';
 import { testEnv } from '../helpers/env.ts';
@@ -53,7 +53,7 @@ const noLimits: RateLimiter = {
 const receipts = new Map<string, ProofReceipt>();
 let head = 1_000n;
 let chainDown = false;
-const fakeChain: ChainReader = {
+const fakeChain: ReceiptReader = {
   receipt: (hash) =>
     chainDown
       ? Promise.reject(new Error('rpc down'))

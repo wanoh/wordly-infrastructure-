@@ -1,14 +1,29 @@
 import type { ChainId } from '@wordplay/schemas';
-import { createPublicClient, http, TransactionReceiptNotFoundError, type Hex } from 'viem';
+import {
+  createPublicClient,
+  erc20Abi,
+  http,
+  TransactionReceiptNotFoundError,
+  type Address,
+  type Hex,
+} from 'viem';
 import { celo, celoSepolia } from 'viem/chains';
 import type { ProofReceipt } from '../modules/identity/wallet-proof.ts';
 
-/** Read-only chain access the API needs (wallet proofs now; payments in M6). */
-export interface ChainReader {
+/** ERC-20 metadata for the boot-time token assertion (CLAUDE.md rule 6). */
+export interface TokenReader {
+  tokenMetadata(address: Address): Promise<{ symbol: string; decimals: number }>;
+}
+
+/** What wallet proofs (and, in M5-5, payment verification) read. */
+export interface ReceiptReader {
   /** `null` while the transaction is unknown or not yet mined. */
   receipt(txHash: Hex): Promise<ProofReceipt | null>;
   blockNumber(): Promise<bigint>;
 }
+
+/** Read-only chain access the API needs (wallet proofs, payment tokens). */
+export interface ChainReader extends ReceiptReader, TokenReader {}
 
 const CHAINS = { 42220: celo, 11142220: celoSepolia } as const;
 
@@ -35,5 +50,12 @@ export function createChainReader(options: { chainId: ChainId; rpcUrl: string })
       }
     },
     blockNumber: () => client.getBlockNumber(),
+    async tokenMetadata(address) {
+      const [symbol, decimals] = await Promise.all([
+        client.readContract({ address, abi: erc20Abi, functionName: 'symbol' }),
+        client.readContract({ address, abi: erc20Abi, functionName: 'decimals' }),
+      ]);
+      return { symbol, decimals };
+    },
   };
 }

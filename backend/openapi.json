@@ -2386,6 +2386,314 @@
           "itemId"
         ],
         "additionalProperties": false
+      },
+      "PaymentOptionsResponse": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  42220
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  11142220
+                ]
+              }
+            ]
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "address": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                "decimals": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 36
+                }
+              },
+              "required": [
+                "symbol",
+                "address",
+                "decimals"
+              ]
+            }
+          },
+          "treasury": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "confirmations": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "addCashDeeplink": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        },
+        "required": [
+          "chainId",
+          "tokens",
+          "treasury",
+          "confirmations",
+          "addCashDeeplink"
+        ]
+      },
+      "GemProductsResponse": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sku": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gems": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+                },
+                "bonusGems": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+                },
+                "priceMinor": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "USD"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "sku",
+                "gems",
+                "bonusGems",
+                "priceMinor",
+                "currency"
+              ]
+            }
+          }
+        },
+        "required": [
+          "products"
+        ]
+      },
+      "PurchaseOrderView": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "gem_pack",
+              "subscription"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "submitted",
+              "confirming",
+              "paid",
+              "fulfilled",
+              "failed",
+              "expired",
+              "review",
+              "refunded"
+            ]
+          },
+          "chainId": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  42220
+                ]
+              },
+              {
+                "type": "number",
+                "enum": [
+                  11142220
+                ]
+              }
+            ]
+          },
+          "token": {
+            "type": "object",
+            "properties": {
+              "symbol": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              },
+              "address": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 36
+              }
+            },
+            "required": [
+              "symbol",
+              "address",
+              "decimals"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "amountUnits": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD"
+            ]
+          },
+          "payer": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "gems": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          },
+          "txHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "fulfilledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "orderId",
+          "kind",
+          "status",
+          "chainId",
+          "token",
+          "to",
+          "amountUnits",
+          "priceMinor",
+          "currency",
+          "payer",
+          "txHash",
+          "createdAt",
+          "expiresAt",
+          "paidAt",
+          "fulfilledAt"
+        ]
+      },
+      "CreatePurchaseRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gem_pack"
+                ]
+              },
+              "productId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "tokenSymbol": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "kind",
+              "productId",
+              "tokenSymbol"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SubmitPurchaseRequest": {
+        "type": "object",
+        "properties": {
+          "txHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          }
+        },
+        "required": [
+          "txHash"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -4647,6 +4955,391 @@
           },
           "403": {
             "description": "FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/options": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Accepted stablecoins on the current chain, treasury and Add Cash deeplink",
+        "description": "Tokens come in preference order with config decimals asserted on-chain. An empty list means payments are unavailable right now (chain unreachable, not configured, or the web channel).",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "minipay",
+                "web"
+              ],
+              "default": "minipay"
+            },
+            "required": false,
+            "name": "channel",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOptionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/gem-products": {
+      "get": {
+        "tags": [
+          "shop"
+        ],
+        "summary": "Gem packs on sale (price in US cents)",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gem packs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GemProductsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchases": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Quote an order: token, amount in base units, treasury, payer and expiry",
+        "description": "MiniPay only. amountUnits = priceMinor × 10^(decimals − 2). The payer is the player’s linked MiniPay wallet. Gems are credited once the transfer is verified, never here.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Same key replays the first order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (token not accepted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin, not MiniPay, or no MiniPay wallet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (pack not on sale)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CHAIN_UNAVAILABLE (payments unavailable; try again later)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchases/{orderId}/submit": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Report the transfer hash; queues on-chain verification",
+        "description": "Idempotent for the same hash. A hash after expiry is still taken: late payments go to review, never lost.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPurchaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT (another hash, or order closed), TX_ALREADY_USED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchases/{orderId}": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "My order, for status polling",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
             "content": {
               "application/json": {
                 "schema": {

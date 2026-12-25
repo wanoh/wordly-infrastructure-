@@ -31,7 +31,11 @@ import { RoomBroadcaster } from './modules/realtime/room-broadcaster.ts';
 import { attachRealtime, type Realtime } from './modules/realtime/socket-server.ts';
 import { roomsRouter } from './modules/matches/rooms.routes.ts';
 import { MiniPayAuthService } from './modules/identity/minipay-auth.service.ts';
-import { createChainReader, type ChainReader } from './infra/chain.ts';
+import { createChainReader, type ReceiptReader, type TokenReader } from './infra/chain.ts';
+import { BullMqPaymentVerifications } from './jobs/payment-verifications.ts';
+import { PaymentTokens } from './modules/payments/payment-tokens.ts';
+import { PurchaseService, type PaymentVerifications } from './modules/payments/purchase.service.ts';
+import { purchaseRouter } from './modules/payments/purchase.routes.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
 import { SessionService } from './modules/identity/session.service.ts';
 import { ConsentService } from './modules/profiles/consent.service.ts';
@@ -52,7 +56,11 @@ export interface ApiDependencies {
   /** Test seams. */
   now?: () => Date;
   /** Defaults to a viem reader over CHAIN_RPC_URL when configured. */
-  chain?: ChainReader;
+  chain?: ReceiptReader;
+  /** Token metadata for the payment assertion; defaults to the same viem reader. */
+  tokenReader?: TokenReader;
+  /** Defaults to a BullMQ producer on REDIS_URL. */
+  paymentVerifications?: PaymentVerifications;
   rateLimiter?: RateLimiter;
   lockout?: Lockout;
   /** Defaults to BullMQ delayed jobs on REDIS_URL. */
@@ -69,7 +77,9 @@ export interface ApiServer {
   matches: MatchService;
   /** For the in-process unequip job (WORKER_IN_API). */
   inventory: InventoryService;
-  /** Closes the timer queue connection. */
+  /** Accepted tokens; boot asserts them against the chain (`verify()`). */
+  paymentTokens: PaymentTokens;
+  /** Closes the timer and payment queue connections. */
   close(): Promise<void>;
 }
 
@@ -92,6 +102,11 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     touchSeconds: config.SESSION_TOUCH_SECONDS,
     ...(now && { now }),
   });
+  // One viem client serves wallet proofs and the payment token assertion.
+  const viemReader =
+    config.CHAIN_RPC_URL === undefined
+      ? undefined
+      : createChainReader({ chainId: config.CHAIN_ID, rpcUrl: config.CHAIN_RPC_URL });
   const minipay = new MiniPayAuthService({
     db,
     sessions,
@@ -99,11 +114,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     devicePepper: config.DEVICE_CRED_PEPPER,
     walletProofAddress: config.WALLET_PROOF_ADDRESS,
     challengeTtlSeconds: config.PROOF_CHALLENGE_TTL_SECONDS,
-    chain:
-      deps.chain ??
-      (config.CHAIN_RPC_URL === undefined
-        ? undefined
-        : createChainReader({ chainId: config.CHAIN_ID, rpcUrl: config.CHAIN_RPC_URL })),
+    chain: deps.chain ?? viemReader,
     proofConfirmations: config.PROOF_CONFIRMATIONS,
     proofGraceSeconds: config.PROOF_CONFIRM_GRACE_SECONDS,
     // Never log the RPC URL itself: hosted RPC URLs often embed an API key.
@@ -212,6 +223,31 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         logger.warn({ err }, 'join lockout unavailable; allowing request');
       },
     );
+  // Payments run only with a treasury and a chain reader (General PRD §11.1).
+  const paymentTokens = new PaymentTokens({
+    tokens: config.PAYMENT_TOKENS_JSON[String(config.CHAIN_ID)] ?? [],
+    reader: config.TREASURY_ADDRESS === undefined ? undefined : (deps.tokenReader ?? viemReader),
+  });
+  // No queue while payments are off: no order can be submitted without a treasury.
+  const paymentVerifications: PaymentVerifications | undefined =
+    deps.paymentVerifications ??
+    (config.TREASURY_ADDRESS === undefined
+      ? undefined
+      : new BullMqPaymentVerifications({ url: config.REDIS_URL, maxRetriesPerRequest: null }));
+  const purchases = new PurchaseService({
+    db,
+    chainId: config.CHAIN_ID,
+    tokens: paymentTokens,
+    treasury: config.TREASURY_ADDRESS,
+    confirmations: config.PAYMENT_CONFIRMATIONS,
+    orderTtlSeconds: config.PAYMENT_ORDER_TTL_SECONDS,
+    addCashDeeplink: config.MINIPAY_ADD_CASH_DEEPLINK,
+    verifications: paymentVerifications ?? { enqueue: () => Promise.resolve() },
+    onEnqueueError: (err: unknown) => {
+      logger.warn({ err }, 'payment verification not queued; the sweep will pick it up');
+    },
+    ...clock,
+  });
   const gamesService = new GamesService({
     db,
     dailyTimeZone: config.DAILY_TZ,
@@ -246,6 +282,13 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
       }),
       matchesRouter({ sessions, service: matchService }),
       inventoryRouter({ db, sessions, service: inventory }),
+      purchaseRouter({
+        db,
+        sessions,
+        service: purchases,
+        limiter,
+        limits: { purchasesPerMinute: config.PURCHASES_PER_MINUTE },
+      }),
       roomsRouter({
         db,
         sessions,
@@ -276,8 +319,12 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     },
     matches: matchService,
     inventory,
+    paymentTokens,
     close: async () => {
       if (timers instanceof BullMqMatchTimers) await timers.close();
+      if (paymentVerifications instanceof BullMqPaymentVerifications) {
+        await paymentVerifications.close();
+      }
     },
     attachRealtime: (httpServer) => {
       const realtime = attachRealtime(httpServer, config.REDIS_URL, {

@@ -153,4 +153,64 @@ describe('loadConfig', () => {
       loadConfig(testEnv({ SESSION_TTL_SECONDS: '600', SESSION_TOUCH_SECONDS: '600' })),
     ).toThrow(/SESSION_TOUCH_SECONDS: must be smaller than SESSION_TTL_SECONDS/);
   });
+
+  describe('payments', () => {
+    const tokens = JSON.stringify({
+      '11142220': [
+        { symbol: 'USDm', address: '0xdE9e4C3ce781b4bA68120d6261cbad65ce0aB00b', decimals: 18 },
+        { symbol: 'USD₮', address: '0xd077A400968890Eacc75cdc901F0356c943e4fDb', decimals: 6 },
+      ],
+    });
+    const treasury = '0x1111111111111111111111111111111111111111';
+
+    it('parses PAYMENT_TOKENS_JSON per chain with lowercase addresses and defaults', () => {
+      const config = loadConfig(testEnv({ PAYMENT_TOKENS_JSON: tokens }));
+      expect(config.PAYMENT_TOKENS_JSON['11142220']?.map((t) => t.address)).toEqual([
+        '0xde9e4c3ce781b4ba68120d6261cbad65ce0ab00b',
+        '0xd077a400968890eacc75cdc901f0356c943e4fdb',
+      ]);
+      expect(config.PAYMENT_CONFIRMATIONS).toBe(3);
+      expect(config.PAYMENT_ORDER_TTL_SECONDS).toBe(900);
+      expect(loadConfig(testEnv()).PAYMENT_TOKENS_JSON).toEqual({});
+    });
+
+    it('rejects malformed token config', () => {
+      expect(() => loadConfig(testEnv({ PAYMENT_TOKENS_JSON: '{' }))).toThrow(/must be JSON/);
+      const bad = (value: unknown) =>
+        loadConfig(testEnv({ PAYMENT_TOKENS_JSON: JSON.stringify(value) }));
+      expect(() =>
+        bad({
+          '42220': [
+            { symbol: 'X', address: '0x1111111111111111111111111111111111111111', decimals: 1 },
+          ],
+        }),
+      ).toThrow(ConfigError);
+      expect(() =>
+        bad({
+          celo: [
+            { symbol: 'X', address: '0x1111111111111111111111111111111111111111', decimals: 6 },
+          ],
+        }),
+      ).toThrow(ConfigError);
+      const t = { symbol: 'X', address: '0x1111111111111111111111111111111111111111', decimals: 6 };
+      expect(() => bad({ '42220': [t, t] })).toThrow(/duplicate token/);
+    });
+
+    it('a treasury needs an RPC URL and tokens on CHAIN_ID', () => {
+      expect(() => loadConfig(testEnv({ TREASURY_ADDRESS: treasury }))).toThrow(
+        /CHAIN_RPC_URL: is required when TREASURY_ADDRESS is set/,
+      );
+      expect(() =>
+        loadConfig(testEnv({ TREASURY_ADDRESS: treasury, CHAIN_RPC_URL: 'https://rpc.example' })),
+      ).toThrow(/PAYMENT_TOKENS_JSON: needs at least one token/);
+      const config = loadConfig(
+        testEnv({
+          TREASURY_ADDRESS: treasury,
+          CHAIN_RPC_URL: 'https://rpc.example',
+          PAYMENT_TOKENS_JSON: tokens,
+        }),
+      );
+      expect(config.TREASURY_ADDRESS).toBe(treasury);
+    });
+  });
 });
