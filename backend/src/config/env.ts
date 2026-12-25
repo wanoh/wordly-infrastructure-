@@ -140,6 +140,11 @@ export const EnvSchema = z
     MATCH_GUESS_WINDOW_SECONDS: z.coerce.number().int().min(1).default(2),
     /** Backstop sweep for match timers that were lost (Redis down when armed). */
     MATCH_SWEEP_SECONDS: z.coerce.number().int().min(1).default(10),
+    /** When the worker checks the gem ledger (cron, UTC; Backend PRD §4.4: nightly). */
+    LEDGER_INVARIANT_CRON: z
+      .string()
+      .regex(/^\S+( \S+){4,5}$/u, 'must be a 5- or 6-field cron pattern')
+      .default('30 3 * * *'),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

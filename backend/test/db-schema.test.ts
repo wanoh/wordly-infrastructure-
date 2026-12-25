@@ -1,4 +1,7 @@
 import {
+  GEM_ACTOR_TYPES,
+  GEM_BUCKETS,
+  GEM_TRANSACTION_TYPES,
   MATCH_PLAYER_STATUSES,
   MATCH_STATUSES,
   ROOM_CODE_ALPHABET,
@@ -26,6 +29,9 @@ describe('db schema', () => {
       'feature_flags',
       'game_sessions',
       'games',
+      'gem_accounts',
+      'gem_ledger_entries',
+      'gem_transactions',
       'guesses',
       'idempotency_records',
       'match_events',
@@ -59,6 +65,12 @@ describe('db schema', () => {
   it('mirrors the match enums of @wordplay/schemas', () => {
     expect([...schema.DB_MATCH_STATUSES]).toEqual([...MATCH_STATUSES]);
     expect([...schema.DB_MATCH_PLAYER_STATUSES]).toEqual([...MATCH_PLAYER_STATUSES]);
+  });
+
+  it('mirrors the gem enums of @wordplay/schemas', () => {
+    expect([...schema.DB_GEM_BUCKETS]).toEqual([...GEM_BUCKETS]);
+    expect([...schema.DB_GEM_TRANSACTION_TYPES]).toEqual([...GEM_TRANSACTION_TYPES]);
+    expect([...schema.DB_GEM_ACTOR_TYPES]).toEqual([...GEM_ACTOR_TYPES]);
   });
 
   it('sqlList quotes and escapes values', () => {
