@@ -1414,6 +1414,13 @@
             "type": "integer",
             "minimum": 0
           },
+          "currentMatchId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "members": {
             "type": "array",
             "items": {
@@ -1496,6 +1503,7 @@
           "capacity",
           "status",
           "seq",
+          "currentMatchId",
           "members",
           "myRole",
           "createdAt",
@@ -1554,6 +1562,13 @@
               "seq": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "currentMatchId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
               },
               "members": {
                 "type": "array",
@@ -1637,6 +1652,7 @@
               "capacity",
               "status",
               "seq",
+              "currentMatchId",
               "members",
               "myRole",
               "createdAt",

@@ -9,6 +9,7 @@ import {
   RoomView,
   socketAck,
 } from '@wordplay/schemas';
+import { eq } from 'drizzle-orm';
 import type { Express } from 'express';
 import { pino } from 'pino';
 import { io as connectClient, type Socket } from 'socket.io-client';
@@ -17,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { z } from 'zod';
 import { createApiServer } from '../../src/api.ts';
 import { loadConfig } from '../../src/config/env.ts';
-import { games } from '../../src/db/schema/index.ts';
+import { games, rooms } from '../../src/db/schema/index.ts';
 import { seedPlans } from '../../src/db/seeds/plans.ts';
 import { RedisRateLimiter, type RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
@@ -397,7 +398,14 @@ describe('room events across two API nodes', () => {
     const h = await connect(host, 1);
     await joinSocket(h, room.id);
     const expired = next(h, 'room:state', RoomStateEnvelope, (e) => e.payload.status === 'expired');
-    const changes = await expireIdleRooms(db, new Date(Date.now() + 31 * 60 * 1000));
+    // Only this room is made idle: a sweep at a future time would expire every other test
+    // file's open rooms as well.
+    await db
+      .update(rooms)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(rooms.id, room.id));
+    const changes = await expireIdleRooms(db, new Date());
+    expect(changes.map((c) => c.roomId)).toContain(room.id);
     workerRooms.publish(changes);
     expect((await expired).roomId).toBe(room.id);
   });

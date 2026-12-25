@@ -162,6 +162,7 @@ describe('POST /v1/rooms', () => {
       gameId: GAME_ID,
       capacity: 2,
       status: 'open',
+      currentMatchId: null,
       myRole: 'host',
       members: [{ handle: host.handle, role: 'host', ready: false }],
       expiresAt: new Date(clock.getTime() + IDLE_MS).toISOString(),
@@ -457,10 +458,16 @@ describe('idle expiry', () => {
       // A stale membership does not block a new room.
       expect((await createRoom(guest)).status).toBe(201);
 
-      // The guest's new room already expired the stale one inline; the sweep takes the
-      // other idle rooms of this file, each as one ended change.
-      const changes = await expireIdleRooms(db, clock);
-      expect(changes.length).toBeGreaterThan(0);
+      // The guest's new room already expired the stale one inline; the sweep ends an idle
+      // room as one change. It runs at real time on a room made idle for it: a sweep at this
+      // file's 2033 clock would expire the open rooms of every other test file too.
+      const idle = await hostRoom(await newPlayer());
+      await db
+        .update(rooms)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(rooms.id, idle.id));
+      const changes = await expireIdleRooms(db, new Date());
+      expect(changes).toContainEqual(expect.objectContaining({ roomId: idle.id, ended: true }));
       expect(changes.every((c) => c.ended)).toBe(true);
       expect(changes.map((c) => c.roomId)).not.toContain(room.id);
       const [row] = await db.select().from(rooms).where(eq(rooms.id, room.id));

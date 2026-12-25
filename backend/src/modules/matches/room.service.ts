@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
   LIVE_ROOM_STATUSES,
   games,
+  matches,
   playerProfiles,
   players,
   roomMembers,
@@ -514,12 +515,21 @@ export class RoomService {
     const me = members.find((m) => m.playerId === viewerId);
     const status = this.#statusAt(room, this.#now());
     const shareable = (viewerId === null || me !== undefined) && isLive(status);
+    const [running] =
+      status === 'in_match'
+        ? await db
+            .select({ id: matches.id })
+            .from(matches)
+            .where(and(eq(matches.roomId, room.id), inArray(matches.status, ['pending', 'active'])))
+            .limit(1)
+        : [];
     return {
       id: room.id,
       gameId: room.gameId,
       capacity: room.capacity,
       status,
       seq: room.seq,
+      currentMatchId: running?.id ?? null,
       members: members.map((m): RoomMemberView => ({
         handle: m.handle,
         nickname: m.moderationStatus === 'hidden' ? null : (m.nickname ?? null),

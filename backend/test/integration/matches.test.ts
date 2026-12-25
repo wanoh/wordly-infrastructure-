@@ -299,8 +299,12 @@ async function table(n: Node = main): Promise<Table> {
   const room = RoomView.parse(res.body);
   expect((await post(guest, '/v1/rooms/join', { code: room.code })).status).toBe(200);
   const [h, g] = [await connect(host, n), await connect(guest, n)];
-  for (const s of [h, g]) expect((await send(s, 'room:join', { roomId: room.id })).ok).toBe(true);
-  for (const s of [h, g]) expect((await send(s, 'room:ready', { ready: true })).ok).toBe(true);
+  for (const s of [h, g]) {
+    expect(await send(s, 'room:join', { roomId: room.id })).toMatchObject({ ok: true });
+  }
+  for (const s of [h, g]) {
+    expect(await send(s, 'room:ready', { ready: true })).toMatchObject({ ok: true });
+  }
   return { host, guest, room, h, g };
 }
 
@@ -380,6 +384,7 @@ describe('match:start', () => {
     expect(c.payload.startsAt).toBe(ack.startsAt);
     expect(new Date(ack.startsAt).getTime() - clock.getTime()).toBe(3000);
     const state = await inMatch;
+    expect(state.payload.currentMatchId).toBe(ack.matchId);
     // Ready flags reset for the next match.
     expect(state.payload.members.every((m) => !m.ready)).toBe(true);
     expect(armed).toEqual(
