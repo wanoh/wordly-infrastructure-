@@ -131,6 +131,15 @@ export const EnvSchema = z
     SOCKET_REAUTH_SECONDS: z.coerce.number().int().min(5).default(60),
     /** A socket counts as present this long after its last heartbeat (every TTL / 3). */
     PRESENCE_TTL_SECONDS: z.coerce.number().int().min(3).default(30),
+    /** Head-to-head rules (D-06): match length, start countdown, disconnect grace. */
+    MATCH_DURATION_SECONDS: z.coerce.number().int().min(30).default(300),
+    MATCH_COUNTDOWN_SECONDS: z.coerce.number().int().min(0).max(30).default(3),
+    MATCH_DISCONNECT_GRACE_SECONDS: z.coerce.number().int().min(5).default(60),
+    /** `match:guess` per player per window (Backend PRD §8: 5 per 2 s). */
+    MATCH_GUESSES_PER_WINDOW: z.coerce.number().int().min(1).default(5),
+    MATCH_GUESS_WINDOW_SECONDS: z.coerce.number().int().min(1).default(2),
+    /** Backstop sweep for match timers that were lost (Redis down when armed). */
+    MATCH_SWEEP_SECONDS: z.coerce.number().int().min(1).default(10),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

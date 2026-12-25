@@ -6,6 +6,7 @@ import {
   CreateReportRequest,
   CreateRoomRequest,
   CurrentRoomResponse,
+  MatchView,
   JoinRoomRequest,
   RoomView,
   CreateReportResponse,
@@ -266,6 +267,14 @@ export const ENDPOINTS = {
     response: RoomView,
     auth: true,
     idempotent: true,
+    retrySafe: true,
+  }),
+  getMatch: endpoint({
+    method: 'GET',
+    path: '/v1/matches/{id}',
+    params: z.object({ id: Uuid }),
+    response: MatchView,
+    auth: true,
     retrySafe: true,
   }),
   getCurrentRoom: endpoint({

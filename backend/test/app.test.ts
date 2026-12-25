@@ -231,6 +231,7 @@ describe('openapi', () => {
       '/v1/rooms/{id}',
       '/v1/rooms/{id}/leave',
       '/v1/rooms/{id}/close',
+      '/v1/matches/{id}',
     ]);
   });
 

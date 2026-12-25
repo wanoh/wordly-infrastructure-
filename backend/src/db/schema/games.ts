@@ -13,7 +13,9 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { idColumn, sqlList } from './columns.ts';
+import { matches } from './matches.ts';
 import { players } from './identity.ts';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -114,7 +116,7 @@ export const dailyChallenges = pgTable(
 
 /**
  * Backend PRD §4.2. `language` goes beyond the PRD (practice needs it to pick and check
- * words). `match_id` gets its foreign key when `matches` arrives (M4).
+ * words). Match sessions (`mode = 'match'`) point at their match.
  */
 export const gameSessions = pgTable(
   'game_sessions',
@@ -129,7 +131,7 @@ export const gameSessions = pgTable(
     mode: text('mode', { enum: SESSION_MODES }).notNull(),
     language: text('language').notNull(),
     dailyChallengeId: uuid('daily_challenge_id').references(() => dailyChallenges.id),
-    matchId: uuid('match_id'),
+    matchId: uuid('match_id').references((): AnyPgColumn => matches.id),
     answerWordId: uuid('answer_word_id')
       .notNull()
       .references(() => words.id),
@@ -157,6 +159,7 @@ export const gameSessions = pgTable(
     index('game_sessions_player_game_idx').on(t.playerId, t.gameId, t.mode),
     check('game_sessions_mode_check', sql.raw(`mode in (${sqlList(SESSION_MODES)})`)),
     check('game_sessions_status_check', sql.raw(`status in (${sqlList(GAME_SESSION_STATUSES)})`)),
+    check('game_sessions_match_check', sql`(${t.mode} = 'match') = (${t.matchId} is not null)`),
     check(
       'game_sessions_daily_challenge_check',
       sql`(${t.mode} = 'daily') = (${t.dailyChallengeId} is not null)`,

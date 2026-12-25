@@ -5,8 +5,11 @@ import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
 import { createRedis } from './infra/redis.ts';
 import type { Database } from './infra/db.ts';
-import { startMaintenance, type Maintenance } from './jobs/maintenance.ts';
+import { BullMqMatchTimers, startMatchWorker } from './jobs/match-timers.ts';
+import { startMaintenance } from './jobs/maintenance.ts';
+import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
+import { MatchBroadcaster } from './modules/realtime/match-broadcaster.ts';
 import { RedisPresence } from './modules/realtime/presence.ts';
 import { RoomBroadcaster } from './modules/realtime/room-broadcaster.ts';
 import { createEmitterOnly } from './modules/realtime/socket-server.ts';
@@ -70,7 +73,10 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
 
   // Not awaited: BullMQ waits for Redis indefinitely, and the API must start without it.
   const inProcessWorker = config.WORKER_IN_API
-    ? startJobs(config, logger, db, api.publishRoomChanges).catch((err: unknown) => {
+    ? startJobs(config, logger, db, {
+        publishRoomChanges: api.publishRoomChanges,
+        matches: api.matches,
+      }).catch((err: unknown) => {
         logger.error({ err }, 'in-process jobs failed to start');
         return undefined;
       })
@@ -81,6 +87,7 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     // Socket.IO's close also closes the HTTP server.
     void realtime.close().then(() => {
       void Promise.allSettled([inProcessWorker?.then((jobs) => jobs?.close())])
+        .then(() => api.close())
         .then(() => Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]))
         .then(() => process.exit(0));
     });
@@ -90,13 +97,20 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
   process.once('SIGINT', shutdown);
 }
 
-/** BullMQ schedulers and processors (Backend PRD §1). */
+interface Jobs {
+  close(): Promise<void>;
+}
+
+/** BullMQ schedulers and processors (Backend PRD §1): housekeeping and match timers. */
 async function startJobs(
   config: Config,
   logger: Logger,
   db: Database,
-  publishRoomChanges: (changes: readonly RoomChange[]) => void,
-): Promise<Maintenance> {
+  deps: {
+    publishRoomChanges: (changes: readonly RoomChange[]) => void;
+    matches: MatchService;
+  },
+): Promise<Jobs> {
   // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
   const connection = { url: config.REDIS_URL, maxRetriesPerRequest: null };
   const maintenance = await startMaintenance({
@@ -104,10 +118,17 @@ async function startJobs(
     db,
     logger,
     roomSweepEveryMs: config.ROOM_EXPIRY_SWEEP_SECONDS * 1000,
-    publishRoomChanges,
+    publishRoomChanges: deps.publishRoomChanges,
+    sweepMatches: () => deps.matches.sweep(),
+    matchSweepEveryMs: config.MATCH_SWEEP_SECONDS * 1000,
   });
+  const matchWorker = startMatchWorker({ connection, matches: deps.matches, logger });
   logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');
-  return maintenance;
+  return {
+    close: async () => {
+      await Promise.allSettled([maintenance.close(), matchWorker.close()]);
+    },
+  };
 }
 
 /** `worker` process. */
@@ -143,13 +164,46 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     logger,
     validate: config.DEPLOY_ENV !== 'production',
   });
-  const maintenance = await startJobs(config, logger, db, (changes) => {
-    rooms.publish(changes);
+  const timers = new BullMqMatchTimers({ url: config.REDIS_URL, maxRetriesPerRequest: null });
+  const matchEvents = new MatchBroadcaster({
+    nsp: emitter.nsp,
+    validate: config.DEPLOY_ENV !== 'production',
+    logger,
+  });
+  const matches = new MatchService({
+    db,
+    // The worker never starts matches nor scores guesses: those run on the API.
+    wordSets: { answers: () => [] },
+    sessions: {
+      matchGuess: () => Promise.reject(new Error('guesses are not scored in the worker')),
+    },
+    dailyTimeZone: config.DAILY_TZ,
+    rules: {
+      durationSeconds: config.MATCH_DURATION_SECONDS,
+      countdownSeconds: config.MATCH_COUNTDOWN_SECONDS,
+      disconnectGraceSeconds: config.MATCH_DISCONNECT_GRACE_SECONDS,
+    },
+    roomIdleTtlSeconds: config.ROOM_IDLE_TTL_SECONDS,
+    timers,
+    isConnected: (roomId, playerId) => presence.isConnected(roomId, playerId),
+    onEvents: matchEvents.publish,
+    onRoomChanges: (changes) => {
+      rooms.publish(changes);
+    },
+    onTimerError: (err: unknown) => {
+      logger.warn({ err }, 'match timer not armed; the sweep will apply it');
+    },
+  });
+  const maintenance = await startJobs(config, logger, db, {
+    publishRoomChanges: (changes) => {
+      rooms.publish(changes);
+    },
+    matches,
   });
 
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
-    void Promise.allSettled([maintenance.close(), emitter.close()])
+    void Promise.allSettled([maintenance.close(), emitter.close(), timers.close()])
       .then(() => Promise.allSettled([pool.end(), presenceRedis.quit()]))
       .then(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();
