@@ -14,6 +14,7 @@ MiniPay-first multiplayer word game on Celo. PRD package v1.1 (2 December 2026).
 - `docs/IMPLEMENTATION_PLAN.md` — milestones M0–M10, task-level
 - `docs/LOOPHOLES_AND_RISKS.md` — gaps found in v1.0 and how v1.1 closes them
 - `docs/DECISIONS_LOG.md` — append-only decision record
+- `docs/runbooks/treasury.md` — treasury Safe setup, refunds, sweeps, rotation (finance + ops)
 
 ## Layout
 ```

@@ -1,9 +1,13 @@
 import type { ChainId } from '@wordplay/schemas';
 import {
+  BaseError,
+  ContractFunctionRevertedError,
+  ContractFunctionZeroDataError,
   createPublicClient,
   erc20Abi,
   fallback,
   http,
+  parseAbi,
   parseAbiItem,
   TransactionReceiptNotFoundError,
   type Address,
@@ -46,8 +50,39 @@ export interface PaymentChainReader extends ReceiptReader {
   }): Promise<TransferLog[]>;
 }
 
+/**
+ * What the treasury address is on-chain: a plain account (a key, never acceptable), some
+ * other contract, or a Safe with its version, owner count and threshold.
+ */
+export type TreasuryInfo =
+  | { kind: 'eoa' }
+  | { kind: 'contract' }
+  | { kind: 'safe'; version: string; threshold: number; owners: number };
+
+export interface TreasuryReader {
+  treasuryInfo(address: Address): Promise<TreasuryInfo>;
+}
+
 /** Read-only chain access the API needs (wallet proofs, payment tokens, payments). */
-export interface ChainReader extends PaymentChainReader, TokenReader {}
+export interface ChainReader extends PaymentChainReader, TokenReader, TreasuryReader {}
+
+/** Safe singleton reads (safe-global/safe-deployments v1.4.1 ABI; same in 1.3.0). */
+const SAFE_ABI = parseAbi([
+  'function VERSION() view returns (string)',
+  'function getThreshold() view returns (uint256)',
+  'function getOwners() view returns (address[])',
+]);
+
+/** The call reached a contract that has no such function (vs. an RPC failure). */
+function isNotThatContract(err: unknown): boolean {
+  return (
+    err instanceof BaseError &&
+    err.walk(
+      (e) =>
+        e instanceof ContractFunctionRevertedError || e instanceof ContractFunctionZeroDataError,
+    ) !== null
+  );
+}
 
 const TRANSFER_EVENT = parseAbiItem(
   'event Transfer(address indexed from, address indexed to, uint256 value)',
@@ -116,6 +151,21 @@ export function createChainReader(options: {
         to: l.args.to,
         value: l.args.value,
       }));
+    },
+    async treasuryInfo(address) {
+      const code = await client.getCode({ address });
+      if (code === undefined || code === '0x') return { kind: 'eoa' };
+      try {
+        const [version, threshold, owners] = await Promise.all([
+          client.readContract({ address, abi: SAFE_ABI, functionName: 'VERSION' }),
+          client.readContract({ address, abi: SAFE_ABI, functionName: 'getThreshold' }),
+          client.readContract({ address, abi: SAFE_ABI, functionName: 'getOwners' }),
+        ]);
+        return { kind: 'safe', version, threshold: Number(threshold), owners: owners.length };
+      } catch (err) {
+        if (isNotThatContract(err)) return { kind: 'contract' };
+        throw err;
+      }
     },
     async tokenMetadata(address) {
       const [symbol, decimals] = await Promise.all([

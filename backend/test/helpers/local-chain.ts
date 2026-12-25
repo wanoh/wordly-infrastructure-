@@ -17,13 +17,18 @@ import {
  * Local chain fixture for payment tests (Implementation Plan M5-5): a Hardhat node from the
  * smartContracts workspace, run with Celo Sepolia's chain id so the backend's chain config
  * applies unchanged, plus MockERC20 tokens deployed from a committed artifact
- * (`test/fixtures/mock-erc20.json`, kept in sync by smartContracts' mock-fixture test).
+ * (`test/fixtures/mock-erc20.json`) and MockSafe (`test/fixtures/mock-safe.json`), both kept
+ * in sync by smartContracts' mock-fixture test.
  * Hardhat's dev accounts are unlocked, so no private key appears here.
  */
 const CHAIN_ID = 11142220;
 const contractsDir = fileURLToPath(new URL('../../../smartContracts/', import.meta.url));
 const mock = JSON.parse(
   readFileSync(new URL('../fixtures/mock-erc20.json', import.meta.url), 'utf8'),
+) as { abi: Abi; bytecode: Hex };
+
+const safeMock = JSON.parse(
+  readFileSync(new URL('../fixtures/mock-safe.json', import.meta.url), 'utf8'),
 ) as { abi: Abi; bytecode: Hex };
 
 const MOCK_ABI = [
@@ -54,6 +59,8 @@ export interface LocalChain {
   /** Hardhat's 20 funded dev accounts (lowercase). */
   accounts: Address[];
   deployToken(symbol: string, decimals: number): Promise<Address>;
+  /** A MockSafe (`test/fixtures/mock-safe.json`) reporting these owners and threshold. */
+  deploySafe(owners: readonly Address[], threshold: number): Promise<Address>;
   mint(token: Address, to: Address, value: bigint): Promise<void>;
   /** Sends `transfer(to, value)` from `from`; resolves with the mined tx hash. */
   transfer(token: Address, from: Address, to: Address, value: bigint): Promise<Hex>;
@@ -139,6 +146,17 @@ export async function startLocalChain(timeoutMs = 120_000): Promise<LocalChain> 
       });
       const receipt = await pub.waitForTransactionReceipt({ hash });
       if (receipt.contractAddress == null) throw new Error('MockERC20 deploy failed');
+      return receipt.contractAddress.toLowerCase() as Address;
+    },
+    async deploySafe(owners, threshold) {
+      const hash = await wallet.deployContract({
+        account: deployer,
+        abi: safeMock.abi,
+        bytecode: safeMock.bytecode,
+        args: [owners, BigInt(threshold)],
+      });
+      const receipt = await pub.waitForTransactionReceipt({ hash });
+      if (receipt.contractAddress == null) throw new Error('MockSafe deploy failed');
       return receipt.contractAddress.toLowerCase() as Address;
     },
     async mint(token, to, value) {

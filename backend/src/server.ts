@@ -10,7 +10,7 @@ import { startMaintenance } from './jobs/maintenance.ts';
 import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
 import { InventoryService } from './modules/inventory/inventory.service.ts';
-import { PaymentTokens } from './modules/payments/payment-tokens.ts';
+import { PaymentTokens, treasuryRequirement } from './modules/payments/payment-tokens.ts';
 import type { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { createChainReader } from './infra/chain.ts';
 import { startPaymentWorker } from './jobs/payment-verifications.ts';
@@ -118,10 +118,17 @@ async function verifyPaymentTokens(tokens: PaymentTokens, logger: Logger): Promi
   try {
     const state = await tokens.verify();
     if (state === 'mismatch') {
-      logger.fatal({ mismatches: tokens.mismatches }, 'payment tokens do not match the chain');
+      logger.fatal(
+        { mismatches: tokens.mismatches },
+        'payment config (tokens or treasury) does not match the chain',
+      );
       process.exit(1);
     }
-    logger.info({ state, tokens: tokens.all.map((t) => t.symbol) }, 'payment tokens');
+    // Owner and threshold counts only, never owner addresses (rule 11).
+    logger.info(
+      { state, tokens: tokens.all.map((t) => t.symbol), treasury: tokens.treasury ?? 'unchecked' },
+      'payment tokens',
+    );
   } catch (err) {
     // Never log the RPC URL: hosted RPC URLs often embed an API key.
     logger.warn(
@@ -271,6 +278,7 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     const tokens = new PaymentTokens({
       tokens: config.PAYMENT_TOKENS_JSON[String(config.CHAIN_ID)] ?? [],
       reader: chain,
+      treasury: treasuryRequirement(config, chain),
     });
     await verifyPaymentTokens(tokens, logger);
     payments = createPaymentVerifier({

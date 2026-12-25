@@ -9,9 +9,12 @@ import { parseAbi } from 'viem';
  * of its ABI and bytecode (backend/test/fixtures/mock-erc20.json). This keeps that copy in
  * step with the source, and checks the mock behaves like the ERC-20 the verifier reads.
  */
-const fixture = JSON.parse(
-  readFileSync(new URL('../../backend/test/fixtures/mock-erc20.json', import.meta.url), 'utf8'),
-) as { abi: unknown; bytecode: string };
+const load = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../../backend/test/fixtures/${name}`, import.meta.url), 'utf8'),
+  ) as { abi: unknown; bytecode: string };
+const fixture = load('mock-erc20.json');
+const safeFixture = load('mock-safe.json');
 
 describe('MockERC20 fixture', async () => {
   const { viem } = await network.create();
@@ -59,5 +62,37 @@ describe('MockERC20 fixture', async () => {
       args: [treasury.account.address],
     });
     assert.equal(held, 990_000n);
+  });
+});
+
+/** Same for MockSafe (backend/test/fixtures/mock-safe.json), the treasury check's Safe. */
+describe('MockSafe fixture', async () => {
+  const { viem } = await network.create();
+
+  it('matches the compiled artifact', async () => {
+    const artifact = await hre.artifacts.readArtifact('MockSafe');
+    assert.deepEqual(safeFixture.abi, artifact.abi);
+    assert.equal(safeFixture.bytecode, artifact.bytecode);
+  });
+
+  it('reports version, threshold and owners like a Safe', async () => {
+    const [a, b, c] = await viem.getWalletClients();
+    assert.ok(a && b && c);
+    const owners = [a.account.address, b.account.address, c.account.address];
+    const client = await viem.getPublicClient();
+    const abi = parseAbi([
+      'function VERSION() view returns (string)',
+      'function getThreshold() view returns (uint256)',
+      'function getOwners() view returns (address[])',
+    ]);
+    const { address } = await viem.deployContract('MockSafe', [owners, 2n]);
+    const read = { address, abi } as const;
+    assert.equal(await client.readContract({ ...read, functionName: 'VERSION' }), '1.4.1');
+    assert.equal(await client.readContract({ ...read, functionName: 'getThreshold' }), 2n);
+    const listed = await client.readContract({ ...read, functionName: 'getOwners' });
+    assert.deepEqual(
+      listed.map((o) => o.toLowerCase()),
+      owners.map((o) => o.toLowerCase()),
+    );
   });
 });
