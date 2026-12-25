@@ -7,6 +7,8 @@ import { createRedis } from './infra/redis.ts';
 import type { Database } from './infra/db.ts';
 import { BullMqMatchTimers, startMatchWorker } from './jobs/match-timers.ts';
 import { startMaintenance } from './jobs/maintenance.ts';
+import { LedgerService } from './modules/economy/ledger.service.ts';
+import { RewardService } from './modules/economy/rewards.service.ts';
 import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
 import { MatchBroadcaster } from './modules/realtime/match-broadcaster.ts';
@@ -171,8 +173,11 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     validate: config.DEPLOY_ENV !== 'production',
     logger,
   });
+  // Deadline and forfeit completions run here, so their win rewards are granted here.
+  const rewards = new RewardService({ ledger: new LedgerService(db), logger });
   const matches = new MatchService({
     db,
+    rewards,
     // The worker never starts matches nor scores guesses: those run on the API.
     wordSets: { answers: () => [] },
     sessions: {

@@ -1,13 +1,17 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
+  integer,
+  jsonb,
   foreignKey,
   index,
   pgTable,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -31,6 +35,9 @@ export const DB_GEM_TRANSACTION_TYPES = [
   'admin_adjustment',
 ] as const;
 export const DB_GEM_ACTOR_TYPES = ['system', 'admin', 'player'] as const;
+/** Mirror `REWARD_BUCKETS` / `REWARD_PERIODS` (asserted in `test/db-schema.test.ts`). */
+export const DB_REWARD_BUCKETS = ['earned', 'promo'] as const;
+export const DB_REWARD_PERIODS = ['day', 'week', 'lifetime'] as const;
 
 /**
  * Balance projection (Backend PRD §4.4). Changed only by `economy/ledger.service.ts`, in the
@@ -142,5 +149,69 @@ export const gemLedgerEntries = pgTable(
     index('gem_ledger_entries_player_bucket_idx').on(t.playerId, t.bucket),
     check('gem_ledger_entries_bucket_check', sql.raw(`bucket in (${sqlList(DB_GEM_BUCKETS)})`)),
     check('gem_ledger_entries_amount_check', sql`${t.amount} <> 0`),
+  ],
+);
+
+/**
+ * Earn rules (Backend PRD §4.4, §9; General PRD §9 "all earn rules have per-period caps").
+ * Amounts, caps and conditions are data (`seed:rewards`, later the admin app); what each
+ * `conditions.trigger` means is code (`economy/reward-rules.ts`).
+ */
+export const rewardRules = pgTable(
+  'reward_rules',
+  {
+    id: idColumn(),
+    key: text('key').notNull().unique(),
+    gems: gems('gems').notNull(),
+    bucket: text('bucket', { enum: DB_REWARD_BUCKETS }).notNull(),
+    period: text('period', { enum: DB_REWARD_PERIODS }).notNull(),
+    capPerPeriod: integer('cap_per_period').notNull(),
+    conditions: jsonb('conditions').$type<Record<string, unknown>>().notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('reward_rules_gems_check', sql`${t.gems} > 0 and ${t.gems} <= 1000000`),
+    check('reward_rules_bucket_check', sql.raw(`bucket in (${sqlList(DB_REWARD_BUCKETS)})`)),
+    check('reward_rules_period_check', sql.raw(`period in (${sqlList(DB_REWARD_PERIODS)})`)),
+    check('reward_rules_cap_check', sql`${t.capPerPeriod} between 1 and 100`),
+    check('reward_rules_key_check', sql.raw(`key ~ '^[a-z][a-z0-9_]{1,63}$'`)),
+  ],
+);
+
+/**
+ * One granted reward. `period_key` is the period plus a slot (`2026-12-25#1`), so the
+ * unique index enforces `cap_per_period` even under concurrency; the source index makes a
+ * session or match pay a rule at most once. Append-only, like the ledger it points at.
+ */
+export const rewardClaims = pgTable(
+  'reward_claims',
+  {
+    id: idColumn(),
+    playerId: uuid('player_id')
+      .notNull()
+      .references(() => players.id),
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => rewardRules.id),
+    periodKey: text('period_key').notNull(),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .unique()
+      .references(() => gemTransactions.id),
+    sourceType: text('source_type').notNull(),
+    sourceId: text('source_id').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('reward_claims_player_rule_period_key').on(t.playerId, t.ruleId, t.periodKey),
+    uniqueIndex('reward_claims_player_rule_source_key').on(
+      t.playerId,
+      t.ruleId,
+      t.sourceType,
+      t.sourceId,
+    ),
+    index('reward_claims_source_idx').on(t.sourceType, t.sourceId),
   ],
 );

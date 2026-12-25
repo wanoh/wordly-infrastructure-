@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RewardGrantView } from './economy.js';
 import { PlanId, StatsLevel } from './features.js';
 import { FeedbackWire, IsoDateTime, Uuid } from './primitives.js';
 
@@ -165,5 +166,7 @@ export const GuessResponse = z.object({
     .optional(),
   /** Daily sessions, when this guess ended the session. */
   stats: StatsView.optional(),
+  /** Gems this guess earned (daily completion, streak milestones); absent when none. */
+  rewards: z.array(RewardGrantView).optional(),
 });
 export type GuessResponse = z.output<typeof GuessResponse>;

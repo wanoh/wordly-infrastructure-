@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DecimalString } from './primitives.js';
 
 // ---------------------------------------------------------------------------------------
 // Gems (General PRD §9, Backend PRD §4.4 / §9): an off-chain, non-transferable balance in
@@ -30,3 +31,24 @@ export type GemTransactionType = z.output<typeof GemTransactionType>;
 export const GEM_ACTOR_TYPES = ['system', 'admin', 'player'] as const;
 export const GemActorType = z.enum(GEM_ACTOR_TYPES);
 export type GemActorType = z.output<typeof GemActorType>;
+
+// Rewards (Backend PRD §4.4 / §9) --------------------------------------------------------
+
+/** Buckets a reward may credit (purchased gems come only from payments). */
+export const REWARD_BUCKETS = ['earned', 'promo'] as const satisfies readonly GemBucket[];
+export const RewardBucket = z.enum(REWARD_BUCKETS);
+
+export const REWARD_PERIODS = ['day', 'week', 'lifetime'] as const;
+export const RewardPeriod = z.enum(REWARD_PERIODS);
+export type RewardPeriod = z.output<typeof RewardPeriod>;
+
+/** Rule keys are config (`reward_rules.key`): lower-case, digits and underscores. */
+export const RewardRuleKey = z.string().regex(/^[a-z][a-z0-9_]{1,63}$/u);
+
+/** One reward granted by an action (e.g. in the guess that finished today's puzzle). */
+export const RewardGrantView = z.object({
+  ruleKey: RewardRuleKey,
+  gems: DecimalString,
+  bucket: RewardBucket,
+});
+export type RewardGrantView = z.output<typeof RewardGrantView>;

@@ -8,6 +8,8 @@ import { RedisLockout, type Lockout } from './http/lockout.ts';
 import { RedisRateLimiter, type RateLimiter } from './http/rate-limit.ts';
 import type { Database } from './infra/db.ts';
 import type { ReadinessCheck } from './modules/health/health.routes.ts';
+import { LedgerService } from './modules/economy/ledger.service.ts';
+import { RewardService } from './modules/economy/rewards.service.ts';
 import { GamesService } from './modules/games/games.service.ts';
 import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
@@ -138,11 +140,14 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     },
     ...clock,
   });
+  // Rewards credit gems through the ledger, inside the action's transaction (§9).
+  const rewards = new RewardService({ ledger: new LedgerService(db), logger });
   const gameSessions = new GameSessionService({
     db,
     wordSets: deps.wordSets,
     dailyTimeZone: config.DAILY_TZ,
     entitlements,
+    rewards,
     ...clock,
   });
   const roomService = new RoomService({
@@ -166,6 +171,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     wordSets: deps.wordSets,
     sessions: gameSessions,
     dailyTimeZone: config.DAILY_TZ,
+    rewards,
     rules: {
       durationSeconds: config.MATCH_DURATION_SECONDS,
       countdownSeconds: config.MATCH_COUNTDOWN_SECONDS,

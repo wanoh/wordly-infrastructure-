@@ -4,6 +4,8 @@ import {
   GEM_TRANSACTION_TYPES,
   MATCH_PLAYER_STATUSES,
   MATCH_STATUSES,
+  REWARD_BUCKETS,
+  REWARD_PERIODS,
   ROOM_CODE_ALPHABET,
   ROOM_ROLES,
   ROOM_STATUSES,
@@ -43,6 +45,8 @@ describe('db schema', () => {
       'player_profiles',
       'player_stats',
       'players',
+      'reward_claims',
+      'reward_rules',
       'room_members',
       'rooms',
       'sessions',
@@ -71,6 +75,8 @@ describe('db schema', () => {
     expect([...schema.DB_GEM_BUCKETS]).toEqual([...GEM_BUCKETS]);
     expect([...schema.DB_GEM_TRANSACTION_TYPES]).toEqual([...GEM_TRANSACTION_TYPES]);
     expect([...schema.DB_GEM_ACTOR_TYPES]).toEqual([...GEM_ACTOR_TYPES]);
+    expect([...schema.DB_REWARD_BUCKETS]).toEqual([...REWARD_BUCKETS]);
+    expect([...schema.DB_REWARD_PERIODS]).toEqual([...REWARD_PERIODS]);
   });
 
   it('sqlList quotes and escapes values', () => {
