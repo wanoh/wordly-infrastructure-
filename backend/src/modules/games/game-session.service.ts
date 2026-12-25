@@ -6,6 +6,7 @@ import type {
   GuessResponse,
   GuessView,
   RecentResult,
+  RewardGrantView,
   StatsLevel,
   StatsView,
 } from '@wordplay/schemas';
@@ -31,6 +32,7 @@ import {
   type SessionRecord,
 } from './session-view.ts';
 import { projectStats, type DailyResult, type StatsProjection } from './stats.ts';
+import type { RewardService } from '../economy/rewards.service.ts';
 import type { Entitlements } from '../subscriptions/entitlements.service.ts';
 import type { WordSets } from './word-sets.ts';
 
@@ -40,10 +42,19 @@ export interface GameSessionServiceOptions {
   dailyTimeZone: string;
   /** Practice allowance (`practice.daily_limit`) and stats level (`stats.level`). */
   entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
+  /** Daily completion and streak rewards (Backend PRD §9); none when absent. */
+  rewards?: Pick<RewardService, 'forDaily' | 'grantedFor'>;
   now?: () => Date;
 }
 
 type SessionRow = typeof gameSessions.$inferSelect;
+
+/** What rebuilding a player's stats found: the view, the projection, this daily's date. */
+interface Refreshed {
+  view: StatsView;
+  projection: StatsProjection;
+  puzzleDate: string | null;
+}
 
 /**
  * The REST session endpoints serve daily and practice only. Match sessions are reached
@@ -76,6 +87,7 @@ export class GameSessionService {
   readonly #wordSets: WordSets;
   readonly #tz: string;
   readonly #entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
+  readonly #rewards: GameSessionServiceOptions['rewards'];
   readonly #now: () => Date;
 
   constructor(options: GameSessionServiceOptions) {
@@ -83,6 +95,7 @@ export class GameSessionService {
     this.#wordSets = options.wordSets;
     this.#tz = options.dailyTimeZone;
     this.#entitlements = options.entitlements;
+    this.#rewards = options.rewards;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -294,8 +307,12 @@ export class GameSessionService {
       if (previous) {
         const ended = previous.attemptNo === locked.attemptsUsed && locked.status !== 'active';
         const answer = await this.#answerOf(tx, locked);
-        const stats =
-          ended && locked.mode === 'daily' ? await this.#statsView(tx, locked) : undefined;
+        const daily = ended && locked.mode === 'daily';
+        const stats = daily ? await this.#statsView(tx, locked) : undefined;
+        const rewards =
+          daily && this.#rewards
+            ? await this.#rewards.grantedFor(tx, playerId, { type: 'game_session', id: locked.id })
+            : [];
         return {
           kind: 'ok' as const,
           response: toGuessResponse(
@@ -307,6 +324,7 @@ export class GameSessionService {
             },
             answer,
             stats,
+            rewards,
           ),
         };
       }
@@ -316,11 +334,16 @@ export class GameSessionService {
       if (session.status !== 'active') return { kind: 'finished' as const };
       const { attemptNo, feedback, updated, answer } = await this.#apply(tx, session, input);
       const ended = updated.status !== 'active';
-      const stats =
-        ended && updated.mode === 'daily' ? await this.#refreshStats(tx, updated) : undefined;
+      let stats: StatsView | undefined;
+      let rewards: RewardGrantView[] = [];
+      if (ended && updated.mode === 'daily') {
+        const refreshed = await this.#refreshStats(tx, updated);
+        stats = refreshed.view;
+        rewards = await this.#dailyRewards(tx, updated, refreshed);
+      }
       return {
         kind: 'ok' as const,
-        response: toGuessResponse({ attemptNo, feedback }, updated, answer, stats),
+        response: toGuessResponse({ attemptNo, feedback }, updated, answer, stats, rewards),
       };
     });
     if (outcome.kind === 'finished') {
@@ -518,10 +541,32 @@ export class GameSessionService {
     }
   }
 
+  /**
+   * Rewards for a daily that just finished (won or lost; an expired daily earns nothing).
+   * The streak counts only if this is the player's latest daily.
+   */
+  async #dailyRewards(
+    tx: Transaction,
+    session: SessionRow,
+    refreshed: Refreshed,
+  ): Promise<RewardGrantView[]> {
+    if (this.#rewards === undefined || refreshed.puzzleDate === null) return [];
+    if (session.status !== 'won' && session.status !== 'lost') return [];
+    const latest = refreshed.projection.lastDailyDate === refreshed.puzzleDate;
+    return this.#rewards.forDaily(tx, {
+      playerId: session.playerId,
+      sessionId: session.id,
+      puzzleDate: refreshed.puzzleDate,
+      status: session.status,
+      streak: latest ? refreshed.projection.currentStreak : 0,
+    });
+  }
+
   /** Rebuilds `player_stats` for the session's player and game from finished dailies. */
-  async #refreshStats(tx: Transaction, session: SessionRow): Promise<StatsView> {
+  async #refreshStats(tx: Transaction, session: SessionRow): Promise<Refreshed> {
     const rows = await tx
       .select({
+        sessionId: gameSessions.id,
         puzzleDate: dailyChallenges.puzzleDate,
         status: gameSessions.status,
         attemptsUsed: gameSessions.attemptsUsed,
@@ -549,12 +594,14 @@ export class GameSessionService {
       .insert(playerStats)
       .values({ playerId: session.playerId, gameId: session.gameId, ...values })
       .onConflictDoUpdate({ target: [playerStats.playerId, playerStats.gameId], set: values });
-    return toStatsView(
+    const view = toStatsView(
       session.gameId,
       p,
       await this.#statsLevelOf(session.playerId),
       puzzleDateFor(this.#now(), this.#tz),
     );
+    const puzzleDate = rows.find((r) => r.sessionId === session.id)?.puzzleDate ?? null;
+    return { view, projection: p, puzzleDate };
   }
 
   async #statsView(tx: Transaction, session: SessionRow): Promise<StatsView | undefined> {

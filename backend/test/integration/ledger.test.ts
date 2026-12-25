@@ -204,8 +204,11 @@ describe('ledger.post / ledger.spend', () => {
   });
 });
 
+/** 100 transactions on one account lock: slow when the whole suite shares one Postgres. */
+const SLOW = { timeout: 120_000 };
+
 describe('concurrency (Backend PRD §15 item 7)', () => {
-  it('100 parallel spends with one idempotency key make one posting', async () => {
+  it('100 parallel spends with one idempotency key make one posting', SLOW, async () => {
     const playerId = await newPlayer();
     await fund(playerId, 1_000n, 0n, 0n);
     const k = key();
@@ -224,24 +227,28 @@ describe('concurrency (Backend PRD §15 item 7)', () => {
     expect(await ledger.balance(playerId)).toEqual({ purchased: 993n, earned: 0n, promo: 0n });
   });
 
-  it('100 parallel distinct spends beyond the balance never leave a bucket negative', async () => {
-    const playerId = await newPlayer();
-    await fund(playerId, 100n, 100n, 100n);
-    const settled = await Promise.allSettled(
-      Array.from({ length: 100 }, () =>
-        ledger.spend({ playerId, amount: 7n, idempotencyKey: key(), actor: system }),
-      ),
-    );
-    const ok = settled.filter((s) => s.status === 'fulfilled');
-    const refused = settled.filter((s) => s.status === 'rejected');
-    expect(ok).toHaveLength(42); // floor(300 / 7)
-    expect(refused.every((s) => codeOf(s.reason) === 'INSUFFICIENT_GEMS')).toBe(true);
-    const balance = await ledger.balance(playerId);
-    expect(balance.purchased + balance.earned + balance.promo).toBe(6n);
-    expect(balance).toEqual({ purchased: 6n, earned: 0n, promo: 0n });
-  });
+  it(
+    '100 parallel distinct spends beyond the balance never leave a bucket negative',
+    SLOW,
+    async () => {
+      const playerId = await newPlayer();
+      await fund(playerId, 100n, 100n, 100n);
+      const settled = await Promise.allSettled(
+        Array.from({ length: 100 }, () =>
+          ledger.spend({ playerId, amount: 7n, idempotencyKey: key(), actor: system }),
+        ),
+      );
+      const ok = settled.filter((s) => s.status === 'fulfilled');
+      const refused = settled.filter((s) => s.status === 'rejected');
+      expect(ok).toHaveLength(42); // floor(300 / 7)
+      expect(refused.every((s) => codeOf(s.reason) === 'INSUFFICIENT_GEMS')).toBe(true);
+      const balance = await ledger.balance(playerId);
+      expect(balance.purchased + balance.earned + balance.promo).toBe(6n);
+      expect(balance).toEqual({ purchased: 6n, earned: 0n, promo: 0n });
+    },
+  );
 
-  it('parallel credits and spends add up', async () => {
+  it('parallel credits and spends add up', SLOW, async () => {
     const playerId = await newPlayer();
     await Promise.all([
       ...Array.from({ length: 50 }, () => fund(playerId, 0n, 2n, 0n)),
@@ -275,7 +282,8 @@ describe('database guarantees (L23)', () => {
         .where(eq(gemLedgerEntries.playerId, playerId)),
       db.delete(gemLedgerEntries).where(eq(gemLedgerEntries.playerId, playerId)),
       db.delete(gemAccounts).where(eq(gemAccounts.playerId, playerId)),
-      db.execute(sql`truncate gem_ledger_entries, gem_transactions, gem_accounts`),
+      // reward_claims references gem_transactions, so a truncate must name it too.
+      db.execute(sql`truncate reward_claims, gem_ledger_entries, gem_transactions, gem_accounts`),
     ];
     for (const attempt of attempts) {
       const err = await rejection(attempt);

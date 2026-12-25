@@ -27,6 +27,7 @@ import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { uuidv7 } from '../../lib/uuid.ts';
 import { puzzleDateFor } from '../games/daily-time.ts';
+import type { RewardService } from '../economy/rewards.service.ts';
 import type { GameSessionService } from '../games/game-session.service.ts';
 import { pickPracticeWord, practiceExcludedDates } from '../games/practice.ts';
 import type { WordSets } from '../games/word-sets.ts';
@@ -86,6 +87,8 @@ export interface MatchServiceOptions {
   onEvents?: (events: MatchOutbound[]) => void;
   onRoomChanges?: (changes: RoomChange[]) => void;
   onTimerError?: (err: unknown) => void;
+  /** H2H win rewards, granted in the completing transaction (Backend PRD §9). */
+  rewards?: Pick<RewardService, 'forMatch'>;
   now?: () => Date;
 }
 
@@ -552,6 +555,18 @@ export class MatchService {
       status: r.status,
     }));
     const finished = await this.#bump(tx, match, { status: 'completed', endedAt, result: stored });
+    await this.#o.rewards?.forMatch(tx, {
+      matchId: match.id,
+      startedAt: match.startsAt,
+      endedAt,
+      puzzleDate: puzzleDateFor(endedAt, this.#o.dailyTimeZone),
+      players: ranked.map((r) => ({
+        playerId: r.playerId,
+        rank: r.rank,
+        status: r.status,
+        attemptsUsed: r.attempts,
+      })),
+    });
     const answer = await this.#answerOf(tx, finished);
     await this.#event(tx, fx, finished, finished.seq, 'match:ended', {
       result: await this.#resultView(tx, stored),

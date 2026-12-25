@@ -5,6 +5,7 @@ import type {
   GuessResponse,
   GuessView,
   RecentResult,
+  RewardGrantView,
   StatsLevel,
   StatsView,
 } from '@wordplay/schemas';
@@ -57,6 +58,7 @@ export function toGuessResponse(
   after: { status: GameSessionStatus; attemptsUsed: number; maxAttempts: number },
   answer: string,
   stats?: StatsView,
+  rewards: readonly RewardGrantView[] = [],
 ): GuessResponse {
   return {
     attemptNo: guess.attemptNo,
@@ -65,6 +67,7 @@ export function toGuessResponse(
     attemptsLeft: after.maxAttempts - after.attemptsUsed,
     ...revealed(after.status, answer),
     ...(stats !== undefined && after.status !== 'active' && { stats }),
+    ...(rewards.length > 0 && { rewards: [...rewards] }),
   };
 }
 

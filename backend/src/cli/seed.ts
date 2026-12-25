@@ -1,13 +1,14 @@
 import { parseArgs } from 'node:util';
 import { seedGames } from '../db/seeds/games.ts';
 import { seedPlans } from '../db/seeds/plans.ts';
+import { seedRewards } from '../db/seeds/rewards.ts';
 import { cliDatabase, fail } from './common.ts';
 
 /**
  * `seed:all` / `seed:plans` (CLAUDE.md commands): idempotent reference data needed in every
  * environment. Word lists and schedules are separate, deliberate steps.
  */
-const SEEDS = ['games', 'plans'] as const;
+const SEEDS = ['games', 'plans', 'rewards'] as const;
 const { values } = parseArgs({ options: { only: { type: 'string' } } });
 const only = values.only;
 if (only !== undefined && !(SEEDS as readonly string[]).includes(only)) {
@@ -21,6 +22,9 @@ try {
   if (only === undefined || only === 'plans') {
     const r = await seedPlans(db);
     process.stdout.write(`plans: ${r.plans} upserted, ${r.versionsCreated} new versions\n`);
+  }
+  if (only === undefined || only === 'rewards') {
+    process.stdout.write(`rewards: ${await seedRewards(db)} new rules\n`);
   }
 } finally {
   await pool.end();

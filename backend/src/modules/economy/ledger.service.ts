@@ -106,6 +106,15 @@ export class LedgerService {
     return row ?? { ...ZERO_BALANCE };
   }
 
+  /**
+   * Locks the player's account (creating it if needed) for the rest of `tx` and returns
+   * the balance: a caller that checks a limit before posting (reward caps) holds this so
+   * concurrent postings for the player wait.
+   */
+  lock(playerId: string, tx: Transaction): Promise<GemBalance> {
+    return this.#lockAccount(tx, playerId);
+  }
+
   #within<T>(tx: Transaction | undefined, fn: (tx: Transaction) => Promise<T>): Promise<T> {
     return tx === undefined ? this.#db.transaction(fn) : fn(tx);
   }
