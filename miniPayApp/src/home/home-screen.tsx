@@ -17,6 +17,7 @@ import {
 } from '../data/games';
 import { useProfile } from '../data/profile';
 import { queryClient } from '../data/query';
+import { useGemBalance } from '../data/shop';
 import { pickGame, pickLanguage } from '../game/use-game';
 import { pickMatchGame } from '../rooms/match-game';
 import { dailyCard, practiceCard, recentLine } from './model';
@@ -118,9 +119,10 @@ export function HomeScreen({ labels, locale }: { labels: HomeLabels; locale: str
   );
 }
 
-/** Plan badge and the gem balance (placeholder until gems arrive in M5). */
+/** Plan badge and the gem balance (taps through to the shop). */
 function Wallet({ labels }: { labels: HomeLabels }) {
   const entitlements = useEntitlements();
+  const balance = useGemBalance();
   const plan: PlanId | undefined = entitlements.data?.plan;
   return (
     <div className="flex items-center justify-between gap-2">
@@ -135,10 +137,15 @@ function Wallet({ labels }: { labels: HomeLabels }) {
           <Chip>{labels.plan[plan]}</Chip>
         </Link>
       )}
-      <p className="flex items-center gap-2 text-sm" data-testid="gems">
+      <Link
+        href="/shop"
+        data-testid="gems"
+        aria-label={fill(labels.gemsLink, { count: balance.data?.total ?? '…' })}
+        className="inline-flex min-h-touch items-center gap-2 text-sm"
+      >
         <span className="font-medium">{labels.gems}</span>
-        <span className="text-ink-muted">{labels.gemsSoon}</span>
-      </p>
+        <Chip>{balance.data?.total ?? '…'}</Chip>
+      </Link>
     </div>
   );
 }

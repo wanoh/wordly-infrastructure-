@@ -245,7 +245,6 @@
     },
     "planLabel": "Your plan: {plan}. See plans",
     "gems": "Gems",
-    "gemsSoon": "Coming soon",
     "daily": {
       "title": "Daily puzzle",
       "play": "Play today's puzzle",
@@ -288,7 +287,8 @@
       "title": "Play a friend",
       "body": "Race a friend to the same word in a private room.",
       "open": "Rooms"
-    }
+    },
+    "gemsLink": "{count} gems. Open the shop"
   },
   "rooms": {
     "title": "Rooms",
@@ -421,6 +421,113 @@
       "home": "Home",
       "close": "Close",
       "show": "Results"
+    }
+  },
+  "shop": {
+    "title": "Shop",
+    "back": "Back",
+    "gemsBalance": "{count} gems",
+    "loading": "Loading…",
+    "loadError": "We couldn't load the shop.",
+    "retry": "Try again",
+    "tabs": {
+      "gems": "Gems",
+      "cosmetics": "Cosmetics"
+    },
+    "pack": {
+      "gems": "{gems} gems",
+      "bonus": "+{bonus} bonus",
+      "buy": "Buy {gems} gems for {price}"
+    },
+    "noPacks": "No gem packs on sale right now.",
+    "sheet": {
+      "title": "Buy {gems} gems",
+      "price": "Price",
+      "payWith": "Pay with",
+      "balance": "Balance {amount}",
+      "notEnough": "Not enough",
+      "balancesUnavailable": "We couldn't read your balances. You can still try to pay.",
+      "networkFee": "MiniPay adds a small network fee, paid in the same stablecoin.",
+      "pay": "Pay {amount} {symbol}",
+      "preparing": "Preparing…",
+      "addCashHint": "You don't have enough in any stablecoin yet.",
+      "addCash": "Add cash",
+      "unavailable": "Payments aren't available right now. Try again later.",
+      "close": "Close"
+    },
+    "cosmetics": {
+      "empty": "Nothing in the shop yet.",
+      "owned": "Owned",
+      "equip": "Equip",
+      "equipped": "Equipped",
+      "unequip": "Remove",
+      "buy": "Buy · {gems} gems",
+      "free": "Free",
+      "notForSale": "Not for sale",
+      "needsPlan": "Needs a plan",
+      "until": "Until {date}",
+      "bought": "{name} is yours.",
+      "insufficient": "Not enough gems.",
+      "getGems": "Get gems",
+      "category": {
+        "avatar": "Avatar",
+        "profile_frame": "Frame",
+        "tile_skin": "Tiles",
+        "keyboard_theme": "Keyboard",
+        "badge": "Badge",
+        "room_theme": "Room"
+      }
+    },
+    "problems": {
+      "rate_limited": "Too many tries. Wait a moment.",
+      "unreachable": "No connection. Check your internet and try again.",
+      "chain_unavailable": "Payments are paused for a moment. Try again soon.",
+      "maintenance": "We're doing maintenance. Try again soon.",
+      "unknown": "Something went wrong. Try again."
+    }
+  },
+  "checkout": {
+    "title": "Checkout",
+    "back": "Back to shop",
+    "loading": "Loading…",
+    "notFound": "We couldn't find this order.",
+    "loadError": "We couldn't load this order.",
+    "retry": "Try again",
+    "gems": "{gems} gems",
+    "price": "Price",
+    "amount": "Amount",
+    "networkFee": "MiniPay adds a small network fee, paid in the same stablecoin.",
+    "pay": "Pay {amount} {symbol}",
+    "payAgain": "Try again",
+    "stage": {
+      "ready": "Ready to pay.",
+      "awaiting_wallet": "Confirm the payment in MiniPay.",
+      "broadcasting": "Sending your payment…",
+      "cancelled": "Payment cancelled. You can pay again until this order expires.",
+      "wallet_failed": "The payment didn't go through. You can try again.",
+      "submitted": "Payment sent. Waiting for the network…",
+      "confirming": "Confirming your payment…",
+      "fulfilled": "Done! {gems} gems were added.",
+      "review": "We're checking this payment by hand. Support will finish it, and your money isn't lost.",
+      "refunded": "This payment was refunded.",
+      "failed": "This payment failed. If money left your wallet, contact support.",
+      "expired": "This order expired. Start a new purchase from the shop."
+    },
+    "transaction": "Transaction",
+    "viewOnExplorer": "View on explorer",
+    "background": "This is taking longer than usual. We'll finish it in the background, and you can leave this page.",
+    "support": "Contact support",
+    "toShop": "Back to shop",
+    "toHome": "Go home",
+    "problems": {
+      "wrong_chain": "MiniPay is on a different network than this order.",
+      "token_mismatch": "This order doesn't match our payment settings. Start again from the shop.",
+      "treasury_mismatch": "This order doesn't match our payment settings. Start again from the shop.",
+      "amount_mismatch": "This order doesn't match our payment settings. Start again from the shop.",
+      "wrong_wallet": "This order belongs to another wallet.",
+      "wallet_unavailable": "Open Wordplay inside MiniPay to pay.",
+      "unreachable": "No connection. Your payment is safe; we'll keep trying.",
+      "unknown": "Something went wrong. Try again."
     }
   }
 }

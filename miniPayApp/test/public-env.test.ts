@@ -82,6 +82,15 @@ describe('parsePublicEnv', () => {
     expect(() =>
       parsePublicEnv({ ...base, NEXT_PUBLIC_INVITE_URL_TEMPLATE: 'https://link.example/' }),
     ).toThrow(/NEXT_PUBLIC_INVITE_URL_TEMPLATE/);
+    expect(
+      parsePublicEnv({ ...base, NEXT_PUBLIC_EXPLORER_TX_URL: 'https://celoscan.io/tx/{hash}' }),
+    ).toMatchObject({ NEXT_PUBLIC_EXPLORER_TX_URL: 'https://celoscan.io/tx/{hash}' });
+    expect(() =>
+      parsePublicEnv({ ...base, NEXT_PUBLIC_EXPLORER_TX_URL: 'https://celoscan.io/tx/' }),
+    ).toThrow(/NEXT_PUBLIC_EXPLORER_TX_URL/);
+    expect(() =>
+      parsePublicEnv({ ...base, NEXT_PUBLIC_EXPLORER_TX_URL: 'http://celoscan.io/tx/{hash}' }),
+    ).toThrow(/NEXT_PUBLIC_EXPLORER_TX_URL/);
   });
 
   it('names missing variables without echoing values', () => {

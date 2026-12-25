@@ -8,6 +8,15 @@ import { MiniPayWalletAdapter } from './adapter';
 import { mapped } from './api-errors';
 
 let flow: AuthFlow | undefined;
+let wallet: MiniPayWalletAdapter | undefined;
+
+/**
+ * The wallet the auth flow connected (checkout reads balances and sends the transfer
+ * through it). Undefined before `startAuth` ran, i.e. outside MiniPay.
+ */
+export function paymentWallet(): MiniPayWalletAdapter | undefined {
+  return wallet;
+}
 
 function supported(chainId: number) {
   if (!isSupportedChainId(chainId)) throw new Error('unsupported chain');
@@ -71,11 +80,12 @@ export function startAuth(): void {
     },
   };
   const feeCurrency = process.env.NEXT_PUBLIC_PROOF_FEE_CURRENCY;
-  const wallet = new MiniPayWalletAdapter(
+  const adapter = new MiniPayWalletAdapter(
     feeCurrency && /^0x[0-9a-fA-F]{40}$/u.test(feeCurrency)
       ? { feeCurrency: feeCurrency.toLowerCase() as `0x${string}` }
       : {},
   );
+  wallet = adapter;
   let previous = authStore.get();
   const current = new AuthFlow(
     (state) => {
@@ -83,7 +93,7 @@ export function startAuth(): void {
       previous = state;
       authStore.set(state);
     },
-    wallet,
+    adapter,
     authApi,
     {
       expectedChainId: Number(process.env.NEXT_PUBLIC_CHAIN_ID),

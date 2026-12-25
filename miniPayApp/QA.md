@@ -135,6 +135,21 @@ upgrades, so nothing else is needed.
 | 25 | Results and rematch | Finish the match; both tap Rematch | Results show ranking and the answer; both back in the lobby with ready on; A starts again → new word | | |
 | 26 | Leave | B leaves during a match; then A closes the room in the lobby | B forfeits (A sees it); after Close both see "room ended" | | |
 
+### Shop and checkout (M5-7): one phone, Celo Sepolia test stablecoins
+
+Backend with `TREASURY_ADDRESS` set, worker running, and the QA wallet holding a little
+USDm and USDC on Celo Sepolia (and one wallet with none, for Add Cash).
+
+| # | Check | Steps | Expected | Result | Notes |
+|---|---|---|---|---|---|
+| 27 | Shop | Home → tap the gem count | Shop opens on Gems: packs with USD prices; balance matches Home | | |
+| 28 | Token choice | Tap a pack | Sheet lists USDm, USDC, USD₮ with balances; the first one that covers the price is selected; ones that don't are disabled; "network fee" note (never "gas") | | |
+| 29 | Pay | Tap Pay | Checkout opens and MiniPay asks to approve the transfer **once**; the fee is in the chosen stablecoin. After approving: "Payment sent" with the hash and explorer link → "Confirming" → "Done! N gems were added"; balance updated on Shop and Home | | |
+| 30 | Cancel | Buy again, reject in MiniPay | "Payment cancelled"; Try again opens MiniPay again for the **same** order | | |
+| 31 | Close mid-payment | Buy, approve, then swipe MiniPay away at once; reopen and go to the Shop | The order still completes (gems arrive within a minute); no second payment asked | | |
+| 32 | Add Cash | Wallet without enough of any stablecoin: tap a pack | "Add cash" opens MiniPay's add-cash screen (if the deeplink is configured) | | |
+| 33 | Cosmetics | Cosmetics tab: buy an item with gems, equip it, remove it | Gems drop by the price once (double-tap buys once); Equipped/Equip toggles; not enough gems → message and switch to Gems | | |
+
 ## 5. Results
 
 Copy this block once per device.

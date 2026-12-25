@@ -55,6 +55,13 @@ export const PublicEnvSchema = z
       .string()
       .regex(/^0x[0-9a-fA-F]{40}$/u, 'must be an address')
       .optional(),
+    /**
+     * Block explorer link for a payment hash on NEXT_PUBLIC_CHAIN_ID; `{hash}` is replaced
+     * by the transaction hash (e.g. https://celoscan.io/tx/{hash}). Unset: hash only.
+     */
+    NEXT_PUBLIC_EXPLORER_TX_URL: httpsUrl
+      .refine((value) => value.includes('{hash}'), { error: 'must contain {hash}' })
+      .optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NEXT_PUBLIC_DEPLOY_ENV === 'local') return;
@@ -132,6 +139,7 @@ export function publicEnv(): PublicEnv {
     NEXT_PUBLIC_ALLOW_INJECTED_WALLETS: process.env.NEXT_PUBLIC_ALLOW_INJECTED_WALLETS,
     NEXT_PUBLIC_PROOF_FEE_CURRENCY: process.env.NEXT_PUBLIC_PROOF_FEE_CURRENCY,
     NEXT_PUBLIC_INVITE_URL_TEMPLATE: unsetIfBlank(process.env.NEXT_PUBLIC_INVITE_URL_TEMPLATE),
+    NEXT_PUBLIC_EXPLORER_TX_URL: unsetIfBlank(process.env.NEXT_PUBLIC_EXPLORER_TX_URL),
   });
   return cached;
 }

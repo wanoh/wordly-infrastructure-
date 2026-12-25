@@ -1,4 +1,4 @@
-import type { PaymentTokenView } from '@wordplay/schemas';
+import { quoteAmountUnits, type PaymentTokenView } from '@wordplay/schemas';
 import type { TokenReader } from '../../infra/chain.ts';
 
 /** A configured token disagrees with its contract: payments must not run on that config. */
@@ -114,13 +114,5 @@ export class PaymentTokens {
   }
 }
 
-/** `price_minor × 10^(decimals − 2)`: US cents to token base units (General PRD §11.1). */
-export function amountUnitsFor(priceMinor: number, decimals: number): bigint {
-  if (!Number.isSafeInteger(priceMinor) || priceMinor <= 0) {
-    throw new RangeError('priceMinor must be a positive integer');
-  }
-  if (!Number.isInteger(decimals) || decimals < 2) {
-    throw new RangeError('token decimals must be at least 2');
-  }
-  return BigInt(priceMinor) * 10n ** BigInt(decimals - 2);
-}
+/** `price_minor × 10^(decimals − 2)` (shared with the apps' display). */
+export const amountUnitsFor = quoteAmountUnits;
