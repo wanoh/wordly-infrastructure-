@@ -14,6 +14,11 @@ export const PaymentTokenView = z.object({
   address: Address,
   /** From config, asserted against the contract's `decimals()` at boot. Never assume 18. */
   decimals: z.int().min(2).max(36),
+  /**
+   * CIP-64 `feeCurrency` to send with the transfer (MiniPay PRD §1.7): the token itself for
+   * USDm, its fee adapter for 6-decimal USDC/USD₮. Omitted: MiniPay chooses.
+   */
+  feeCurrency: Address.optional(),
 });
 export type PaymentTokenView = z.output<typeof PaymentTokenView>;
 
@@ -34,6 +39,21 @@ export const PaymentOptionsResponse = z.object({
   addCashDeeplink: z.url().nullable(),
 });
 export type PaymentOptionsResponse = z.output<typeof PaymentOptionsResponse>;
+
+/**
+ * `price_minor × 10^(decimals − 2)`: US cents to token base units (General PRD §11.1). The
+ * backend quotes every order with this; apps use it only to show amounts and compare with
+ * balances before an order exists.
+ */
+export function quoteAmountUnits(priceMinor: number, decimals: number): bigint {
+  if (!Number.isSafeInteger(priceMinor) || priceMinor <= 0) {
+    throw new RangeError('priceMinor must be a positive integer');
+  }
+  if (!Number.isInteger(decimals) || decimals < 2) {
+    throw new RangeError('token decimals must be at least 2');
+  }
+  return BigInt(priceMinor) * 10n ** BigInt(decimals - 2);
+}
 
 /** `GET /v1/shop/gem-products`. Prices in US cents. */
 export const GemProductView = z.object({

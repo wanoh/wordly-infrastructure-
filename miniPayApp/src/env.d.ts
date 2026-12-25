@@ -14,5 +14,6 @@ declare namespace NodeJS {
     readonly NEXT_PUBLIC_ALLOW_INJECTED_WALLETS?: string;
     readonly NEXT_PUBLIC_PROOF_FEE_CURRENCY?: string;
     readonly NEXT_PUBLIC_INVITE_URL_TEMPLATE?: string;
+    readonly NEXT_PUBLIC_EXPLORER_TX_URL?: string;
   }
 }
