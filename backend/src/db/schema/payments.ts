@@ -12,9 +12,11 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { citext, idColumn, sqlList } from './columns.ts';
+import { gemTransactions } from './economy.ts';
 import { players } from './identity.ts';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -201,5 +203,69 @@ export const unmatchedPayments = pgTable(
     index('unmatched_payments_status_idx').on(t.status, t.createdAt),
     check('unmatched_payments_reason', sql.raw(`reason IN (${sqlList(DB_UNMATCHED_REASONS)})`)),
     check('unmatched_payments_status', sql.raw(`status IN (${sqlList(DB_UNMATCHED_STATUSES)})`)),
+  ],
+);
+
+/** Mirror `REFUND_STATUSES` / `REFUND_METHODS` in `@wordplay/schemas` (db-schema test). */
+export const DB_REFUND_STATUSES = ['requested', 'approved', 'executed', 'rejected'] as const;
+export const DB_REFUND_METHODS = ['onchain', 'psp', 'none'] as const;
+
+/**
+ * Refunds (Backend PRD §4.5, §10). Actors are admin user ids (text until `admin_users`
+ * lands in M9). At most one refund per order that is not rejected.
+ */
+export const refundRecords = pgTable(
+  'refund_records',
+  {
+    id: idColumn(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: 'restrict' }),
+    status: text('status', { enum: DB_REFUND_STATUSES }).notNull().default('requested'),
+    gemsReversed: bigint('gems_reversed', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
+    /** The `refund_reversal` posting, once approved with gems to take back. */
+    reversalTransactionId: uuid('reversal_transaction_id').references(() => gemTransactions.id, {
+      onDelete: 'restrict',
+    }),
+    method: text('method', { enum: DB_REFUND_METHODS }),
+    refundTxHash: citext('refund_tx_hash').unique(),
+    reason: text('reason').notNull(),
+    decisionNote: text('decision_note'),
+    requestedBy: text('requested_by').notNull(),
+    approvedBy: text('approved_by'),
+    rejectedBy: text('rejected_by'),
+    executedBy: text('executed_by'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    decidedAt: ts('decided_at'),
+    executedAt: ts('executed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('refund_records_open_order_key')
+      .on(t.orderId)
+      .where(sql`${t.status} <> 'rejected'`),
+    index('refund_records_status_idx').on(t.status, t.createdAt),
+    check('refund_records_status', sql.raw(`status IN (${sqlList(DB_REFUND_STATUSES)})`)),
+    check(
+      'refund_records_method',
+      sql.raw(`method IS NULL OR method IN (${sqlList(DB_REFUND_METHODS)})`),
+    ),
+    check('refund_records_gems_non_negative', sql`${t.gemsReversed} >= 0`),
+    check(
+      'refund_records_tx_hash_format',
+      sql`${t.refundTxHash} IS NULL OR ${t.refundTxHash}::text ~ '^0x[0-9a-f]{64}$'`,
+    ),
+    // Separation of duties: whoever asked does not approve (two-person rule, M9-4 extends it).
+    check(
+      'refund_records_two_people',
+      sql`${t.approvedBy} IS NULL OR ${t.approvedBy} <> ${t.requestedBy}`,
+    ),
+    check(
+      'refund_records_executed_complete',
+      sql`${t.status} <> 'executed' OR (${t.method} IS NOT NULL AND ${t.executedAt} IS NOT NULL
+        AND (${t.method} <> 'onchain' OR ${t.refundTxHash} IS NOT NULL))`,
+    ),
   ],
 );

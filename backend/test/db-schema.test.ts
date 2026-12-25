@@ -6,6 +6,8 @@ import {
   PAYMENT_CHANNELS,
   PURCHASE_KINDS,
   PURCHASE_STATUSES,
+  REFUND_METHODS,
+  REFUND_STATUSES,
   GEM_BUCKETS,
   GEM_TRANSACTION_TYPES,
   MATCH_PLAYER_STATUSES,
@@ -58,6 +60,7 @@ describe('db schema', () => {
       'players',
       'purchase_events',
       'purchase_orders',
+      'refund_records',
       'reward_claims',
       'reward_rules',
       'room_members',
@@ -104,6 +107,8 @@ describe('db schema', () => {
     expect([...schema.DB_PURCHASE_KINDS]).toEqual([...PURCHASE_KINDS]);
     expect([...schema.DB_PURCHASE_STATUSES]).toEqual([...PURCHASE_STATUSES]);
     expect([...schema.DB_PAYMENT_CHANNELS]).toEqual([...PAYMENT_CHANNELS]);
+    expect([...schema.DB_REFUND_STATUSES]).toEqual([...REFUND_STATUSES]);
+    expect([...schema.DB_REFUND_METHODS]).toEqual([...REFUND_METHODS]);
   });
 
   it('sqlList quotes and escapes values', () => {

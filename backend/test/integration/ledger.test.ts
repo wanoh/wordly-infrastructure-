@@ -284,7 +284,7 @@ describe('database guarantees (L23)', () => {
       db.delete(gemAccounts).where(eq(gemAccounts.playerId, playerId)),
       // Tables that reference gem_transactions must be named too; the triggers refuse it all.
       db.execute(
-        sql`truncate player_inventory, reward_claims, gem_ledger_entries, gem_transactions, gem_accounts`,
+        sql`truncate refund_records, player_inventory, reward_claims, gem_ledger_entries, gem_transactions, gem_accounts`,
       ),
     ];
     for (const attempt of attempts) {
