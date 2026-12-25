@@ -44,6 +44,22 @@ export interface GameSessionServiceOptions {
 }
 
 type SessionRow = typeof gameSessions.$inferSelect;
+
+/**
+ * The REST session endpoints serve daily and practice only. Match sessions are reached
+ * through `/matches` and the socket, so an answer can never leak to a player before the
+ * whole match has ended.
+ */
+const SOLO_MODES: ('daily' | 'practice')[] = ['daily', 'practice'];
+
+/** Result of one match guess, without the answer. */
+export interface MatchGuessOutcome {
+  replayed: boolean;
+  attemptNo: number;
+  feedback: string;
+  status: SessionRow['status'];
+  attemptsUsed: number;
+}
 type Db = Database | Transaction;
 
 const engineLanguage = (language: string): Language => {
@@ -226,7 +242,13 @@ export class GameSessionService {
       const rows = await tx
         .select()
         .from(gameSessions)
-        .where(and(eq(gameSessions.playerId, playerId), eq(gameSessions.status, 'active')))
+        .where(
+          and(
+            eq(gameSessions.playerId, playerId),
+            eq(gameSessions.status, 'active'),
+            inArray(gameSessions.mode, SOLO_MODES),
+          ),
+        )
         .orderBy(asc(gameSessions.startedAt));
       return Promise.all(rows.map((row) => this.#view(tx, row)));
     });
@@ -268,14 +290,7 @@ export class GameSessionService {
   async guess(playerId: string, sessionId: string, input: GuessRequest): Promise<GuessResponse> {
     const outcome = await this.#db.transaction(async (tx) => {
       const locked = await this.#lockOwn(tx, playerId, sessionId);
-
-      const [previous] = await tx
-        .select()
-        .from(guesses)
-        .where(
-          and(eq(guesses.sessionId, locked.id), eq(guesses.clientGuessId, input.clientGuessId)),
-        )
-        .limit(1);
+      const previous = await this.#previousGuess(tx, locked.id, input.clientGuessId);
       if (previous) {
         const ended = previous.attemptNo === locked.attemptsUsed && locked.status !== 'active';
         const answer = await this.#answerOf(tx, locked);
@@ -299,65 +314,118 @@ export class GameSessionService {
       const session = await this.#expireIfDue(tx, locked);
       // Return instead of throwing so a just-applied expiry commits.
       if (session.status !== 'active') return { kind: 'finished' as const };
-
-      const history = await this.#guessesOf(tx, session.id);
-      const answer = await this.#answerOf(tx, session);
-      const result = applyGuess(
-        {
-          status: 'active',
-          wordLength: session.wordLength,
-          maxAttempts: session.maxAttempts,
-          guesses: history.map((g) => ({ guess: g.guess, feedback: fromFeedbackWire(g.feedback) })),
-        },
-        input.guess,
-        {
-          answer,
-          language: engineLanguage(session.language),
-          isAllowedWord: (word) =>
-            this.#wordSets.isAllowed(session.language, session.wordLength, word),
-        },
-      );
-      if (!result.ok) {
-        throw new AppError(result.error, GUESS_ERROR_MESSAGES[result.error]);
-      }
-
-      const feedback = toFeedbackWire(result.feedback);
-      const ended = result.status !== 'active';
-      const endedAt = ended ? this.#now() : null;
-      await tx.insert(guesses).values({
-        sessionId: session.id,
-        attemptNo: result.attemptNo,
-        guess: result.state.guesses[result.attemptNo - 1]?.guess ?? '',
-        feedback,
-        clientGuessId: input.clientGuessId,
-      });
-      const [updated] = await tx
-        .update(gameSessions)
-        .set({
-          attemptsUsed: result.attemptNo,
-          status: result.status,
-          endedAt,
-          version: sql`${gameSessions.version} + 1`,
-        })
-        .where(eq(gameSessions.id, session.id))
-        .returning();
-      if (updated === undefined) throw new Error('session vanished under lock');
+      const { attemptNo, feedback, updated, answer } = await this.#apply(tx, session, input);
+      const ended = updated.status !== 'active';
       const stats =
         ended && updated.mode === 'daily' ? await this.#refreshStats(tx, updated) : undefined;
       return {
         kind: 'ok' as const,
-        response: toGuessResponse(
-          { attemptNo: result.attemptNo, feedback },
-          updated,
-          answer,
-          stats,
-        ),
+        response: toGuessResponse({ attemptNo, feedback }, updated, answer, stats),
       };
     });
     if (outcome.kind === 'finished') {
       throw new AppError('SESSION_FINISHED', 'This puzzle has ended');
     }
     return outcome.response;
+  }
+
+  /**
+   * A guess in a head-to-head match (Backend PRD §8 "same logic as REST guess"). The caller
+   * holds the match lock and has checked the match is running; this locks the session.
+   * Never returns the answer: the match service reveals it to everyone at the end.
+   */
+  async matchGuess(
+    tx: Transaction,
+    sessionId: string,
+    input: GuessRequest,
+  ): Promise<MatchGuessOutcome> {
+    const [session] = await tx
+      .select()
+      .from(gameSessions)
+      .where(and(eq(gameSessions.id, sessionId), eq(gameSessions.mode, 'match')))
+      .for('update')
+      .limit(1);
+    if (session === undefined) throw new Error('match session not found');
+    const previous = await this.#previousGuess(tx, session.id, input.clientGuessId);
+    if (previous) {
+      // Only a guess ends a session as won/lost; expired/abandoned came later (deadline, forfeit).
+      const ended =
+        previous.attemptNo === session.attemptsUsed &&
+        (session.status === 'won' || session.status === 'lost');
+      return {
+        replayed: true,
+        attemptNo: previous.attemptNo,
+        feedback: previous.feedback,
+        status: ended ? session.status : 'active',
+        attemptsUsed: session.attemptsUsed,
+      };
+    }
+    if (session.status !== 'active') {
+      throw new AppError('SESSION_FINISHED', 'Your game in this match has ended');
+    }
+    const { attemptNo, feedback, updated } = await this.#apply(tx, session, input);
+    return {
+      replayed: false,
+      attemptNo,
+      feedback,
+      status: updated.status,
+      attemptsUsed: updated.attemptsUsed,
+    };
+  }
+
+  async #previousGuess(tx: Transaction, sessionId: string, clientGuessId: string) {
+    const [previous] = await tx
+      .select()
+      .from(guesses)
+      .where(and(eq(guesses.sessionId, sessionId), eq(guesses.clientGuessId, clientGuessId)))
+      .limit(1);
+    return previous;
+  }
+
+  /** Scores and stores one new guess on a locked, active session. */
+  async #apply(tx: Transaction, session: SessionRow, input: GuessRequest) {
+    const history = await this.#guessesOf(tx, session.id);
+    const answer = await this.#answerOf(tx, session);
+    const result = applyGuess(
+      {
+        status: 'active',
+        wordLength: session.wordLength,
+        maxAttempts: session.maxAttempts,
+        guesses: history.map((g) => ({ guess: g.guess, feedback: fromFeedbackWire(g.feedback) })),
+      },
+      input.guess,
+      {
+        answer,
+        language: engineLanguage(session.language),
+        isAllowedWord: (word) =>
+          this.#wordSets.isAllowed(session.language, session.wordLength, word),
+      },
+    );
+    if (!result.ok) {
+      throw new AppError(result.error, GUESS_ERROR_MESSAGES[result.error]);
+    }
+
+    const feedback = toFeedbackWire(result.feedback);
+    const ended = result.status !== 'active';
+    await tx.insert(guesses).values({
+      sessionId: session.id,
+      attemptNo: result.attemptNo,
+      guess: result.state.guesses[result.attemptNo - 1]?.guess ?? '',
+      feedback,
+      clientGuessId: input.clientGuessId,
+    });
+    const [updated] = await tx
+      .update(gameSessions)
+      .set({
+        attemptsUsed: result.attemptNo,
+        status: result.status,
+        endedAt: ended ? this.#now() : null,
+        version: sql`${gameSessions.version} + 1`,
+      })
+      .where(eq(gameSessions.id, session.id))
+      .returning();
+    if (updated === undefined) throw new Error('session vanished under lock');
+    return { attemptNo: result.attemptNo, feedback, updated, answer };
   }
 
   /** `GET /stats/me`: daily statistics for one game. */
@@ -393,7 +461,13 @@ export class GameSessionService {
     const [row] = await tx
       .select()
       .from(gameSessions)
-      .where(and(eq(gameSessions.id, sessionId), eq(gameSessions.playerId, playerId)))
+      .where(
+        and(
+          eq(gameSessions.id, sessionId),
+          eq(gameSessions.playerId, playerId),
+          inArray(gameSessions.mode, SOLO_MODES),
+        ),
+      )
       .for('update')
       .limit(1);
     if (row === undefined) throw new AppError('NOT_FOUND', 'Session not found');

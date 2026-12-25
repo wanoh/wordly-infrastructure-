@@ -34,6 +34,11 @@ export interface RoomServiceOptions {
   idleTtlSeconds: number;
   /** Called after each committed change, e.g. to broadcast `room:state` (M4-2). */
   onChange?: (change: RoomChange) => void;
+  /**
+   * Leaving during a match forfeits it (M4-3). Runs inside the leave transaction with the
+   * room row locked; returns the step that publishes its events after commit.
+   */
+  onLeaveDuringMatch?: (tx: Transaction, roomId: string, playerId: string) => Promise<() => void>;
   now?: () => Date;
 }
 
@@ -119,6 +124,7 @@ export class RoomService {
   readonly #idleMs: number;
   readonly #now: () => Date;
   readonly #onChange: (change: RoomChange) => void;
+  readonly #onLeaveDuringMatch: RoomServiceOptions['onLeaveDuringMatch'];
 
   constructor(options: RoomServiceOptions) {
     this.#db = options.db;
@@ -128,6 +134,7 @@ export class RoomService {
     this.#idleMs = options.idleTtlSeconds * 1000;
     this.#now = options.now ?? (() => new Date());
     this.#onChange = options.onChange ?? (() => undefined);
+    this.#onLeaveDuringMatch = options.onLeaveDuringMatch;
   }
 
   /** Reports committed changes. Never throws: a failed broadcast must not fail a request. */
@@ -142,9 +149,13 @@ export class RoomService {
   }
 
   /** Runs `fn` in a transaction and publishes its changes once it has committed. */
-  async #mutate<T>(fn: (tx: Transaction, changes: RoomChange[]) => Promise<T>): Promise<T> {
+  async #mutate<T>(
+    fn: (tx: Transaction, changes: RoomChange[], after: (() => void)[]) => Promise<T>,
+  ): Promise<T> {
     const changes: RoomChange[] = [];
-    const result = await this.#db.transaction((tx) => fn(tx, changes));
+    const after: (() => void)[] = [];
+    const result = await this.#db.transaction((tx) => fn(tx, changes, after));
+    for (const step of after) step();
     this.publish(changes);
     return result;
   }
@@ -263,17 +274,23 @@ export class RoomService {
 
   /**
    * Leaves the room. The last member out closes it; if the host leaves, the longest-present
-   * member becomes host. Leaving again is a no-op. Refused during a match until forfeits
-   * exist (M4-3). Returns the room sequence number after the change.
+   * member becomes host. Leaving again is a no-op. Leaving during a match forfeits it.
+   * Returns the room sequence number after the change.
    */
   async leave(playerId: string, roomId: string): Promise<{ seq: number }> {
-    return this.#mutate(async (tx, changes) => {
-      const room = await this.#lockForMember(tx, playerId, roomId);
+    return this.#mutate(async (tx, changes, after) => {
+      let room = await this.#lockForMember(tx, playerId, roomId);
       const members = await this.#currentMembers(tx, room.id);
       const me = members.find((m) => m.playerId === playerId);
       if (me === undefined) return { seq: room.seq };
       if (room.status === 'in_match') {
-        throw new AppError('CONFLICT', 'You cannot leave during a match');
+        if (this.#onLeaveDuringMatch === undefined) {
+          throw new AppError('CONFLICT', 'You cannot leave during a match');
+        }
+        after.push(await this.#onLeaveDuringMatch(tx, room.id, playerId));
+        // The forfeit may have ended the match and changed the room.
+        const [reread] = await tx.select().from(rooms).where(eq(rooms.id, room.id));
+        if (reread !== undefined) room = reread;
       }
       const now = this.#now();
       if (this.#statusAt(room, now) === 'expired') {

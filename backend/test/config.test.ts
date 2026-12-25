@@ -70,11 +70,13 @@ describe('loadConfig', () => {
     ['ROOM_CAPACITY', '1'],
     ['ROOM_CAPACITY', '9'],
     ['ROOM_IDLE_TTL_SECONDS', '10'],
+    ['MATCH_DURATION_SECONDS', '10'],
+    ['MATCH_COUNTDOWN_SECONDS', '60'],
   ])('rejects %s=%j', (key, value) => {
     expect(() => loadConfig(testEnv({ [key]: value }))).toThrow(new RegExp(key));
   });
 
-  it('defaults rooms to the PRD values and the worker to its own process', () => {
+  it('defaults rooms and matches to the PRD values and the worker to its own process', () => {
     const config = loadConfig(testEnv());
     expect(config).toMatchObject({
       WORKER_IN_API: false,
@@ -88,6 +90,12 @@ describe('loadConfig', () => {
       SOCKET_RATE_WINDOW_SECONDS: 10,
       SOCKET_REAUTH_SECONDS: 60,
       PRESENCE_TTL_SECONDS: 30,
+      MATCH_DURATION_SECONDS: 300,
+      MATCH_COUNTDOWN_SECONDS: 3,
+      MATCH_DISCONNECT_GRACE_SECONDS: 60,
+      MATCH_GUESSES_PER_WINDOW: 5,
+      MATCH_GUESS_WINDOW_SECONDS: 2,
+      MATCH_SWEEP_SECONDS: 10,
     });
     expect(loadConfig(testEnv({ WORKER_IN_API: 'true' })).WORKER_IN_API).toBe(true);
   });

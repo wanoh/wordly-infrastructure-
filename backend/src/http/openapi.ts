@@ -27,6 +27,7 @@ import {
   CSRF_HEADER,
   CreateRoomRequest,
   CurrentRoomResponse,
+  MatchView,
   JoinRoomRequest,
   RoomView,
   MiniPaySessionRequest,
@@ -521,7 +522,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
-  // Rooms (Backend PRD §5.4). Match routes come with the match service (M4-3).
+  // Rooms and matches (Backend PRD §5.4). Live play runs over Socket.IO (§8).
   const roomView = RoomView.meta({ id: 'RoomView' });
   const roomIdParam = z.object({ id: Uuid });
   const roomNotFound = errorResponse('NOT_FOUND (no such room, or you were never in it)');
@@ -646,6 +647,22 @@ export function buildOpenApiDocument(): OpenApiDocument {
       403: errorResponse('FORBIDDEN (not the host, or CSRF/origin)'),
       404: roomNotFound,
       409: errorResponse('CONFLICT (match in progress)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/matches/{id}',
+    tags: ['matches'],
+    summary: 'A head-to-head match I played in',
+    description:
+      'Participants only. Opponents appear as progress (attempt counts and status), never letters. `answer` and `result` are present only once the match has ended.',
+    ...authed,
+    request: { params: z.object({ id: Uuid }) },
+    responses: {
+      200: { description: 'Match', content: json(MatchView.meta({ id: 'MatchView' })) },
+      401: unauthenticated,
+      404: errorResponse('NOT_FOUND (no such match, or you did not play in it)'),
     },
   });
 

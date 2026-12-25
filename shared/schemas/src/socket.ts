@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { ErrorCode } from './errors.js';
 import { IsoDateTime, Uuid } from './primitives.js';
+import {
+  MatchCountdownPayload,
+  MatchEndedPayload,
+  MatchGuessResultPayload,
+  MatchProgressPayload,
+  MatchStartedPayload,
+} from './matches.js';
 import { RoomStateView } from './rooms.js';
 
 /** Socket.IO namespace for rooms and matches (Backend PRD §8). */
@@ -52,7 +59,7 @@ export function socketAck<D extends z.ZodType>(data: D) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Room events (M4-2). Match payloads (`match:*` except presence) arrive with M4-3.
+// Room events (M4-2). Match payloads live in matches.ts; their envelopes are below.
 
 /** `room:join {roomId}`: the player must already be a member (joined over REST). */
 export const RoomJoinEvent = z.strictObject({ roomId: Uuid });
@@ -89,3 +96,14 @@ export const RoomStateEnvelope = socketEnvelope(RoomStateView);
 export type RoomStateEnvelope = z.output<typeof RoomStateEnvelope>;
 export const PlayerPresenceEnvelope = socketEnvelope(PlayerPresencePayload);
 export type PlayerPresenceEnvelope = z.output<typeof PlayerPresenceEnvelope>;
+
+export const MatchCountdownEnvelope = socketEnvelope(MatchCountdownPayload);
+export type MatchCountdownEnvelope = z.output<typeof MatchCountdownEnvelope>;
+export const MatchStartedEnvelope = socketEnvelope(MatchStartedPayload);
+export type MatchStartedEnvelope = z.output<typeof MatchStartedEnvelope>;
+export const MatchGuessResultEnvelope = socketEnvelope(MatchGuessResultPayload);
+export type MatchGuessResultEnvelope = z.output<typeof MatchGuessResultEnvelope>;
+export const MatchProgressEnvelope = socketEnvelope(MatchProgressPayload);
+export type MatchProgressEnvelope = z.output<typeof MatchProgressEnvelope>;
+export const MatchEndedEnvelope = socketEnvelope(MatchEndedPayload);
+export type MatchEndedEnvelope = z.output<typeof MatchEndedEnvelope>;

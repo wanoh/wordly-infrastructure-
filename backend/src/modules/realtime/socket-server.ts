@@ -1,6 +1,12 @@
 import type { Server as HttpServer, IncomingMessage } from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
 import {
+  MatchGuessEvent,
+  MatchGuessResultPayload,
+  MatchResyncEvent,
+  MatchStartAck,
+  MatchStartEvent,
+  MatchView,
   PlayerPresenceEnvelope,
   RoomChangeAck,
   RoomJoinAck,
@@ -22,6 +28,7 @@ import { AppError } from '../../http/errors.ts';
 import type { RateLimiter } from '../../http/rate-limit.ts';
 import type { Database } from '../../infra/db.ts';
 import type { SessionAuthenticator } from '../identity/session.service.ts';
+import type { MatchService } from '../matches/match.service.ts';
 import type { RoomService } from '../matches/room.service.ts';
 import type { Presence, PresenceEntry } from './presence.ts';
 import { playerChannel, roomChannel } from './room-broadcaster.ts';
@@ -38,6 +45,9 @@ export interface RealtimeLimits {
   reauthSeconds: number;
   /** Presence counts for this long after the last heartbeat. */
   presenceTtlSeconds: number;
+  /** `match:guess` per player (Backend PRD §8: 5 per 2 s), on top of the event limit. */
+  guessesPerWindow: number;
+  guessWindowSeconds: number;
 }
 
 export interface RealtimeOptions {
@@ -45,6 +55,7 @@ export interface RealtimeOptions {
   logger: Logger;
   sessions: SessionAuthenticator;
   rooms: Pick<RoomService, 'isCurrentMember' | 'state' | 'seqOf' | 'setReady' | 'leave'>;
+  matches: Pick<MatchService, 'start' | 'guess' | 'view' | 'playerDisconnected'>;
   presence: Presence;
   limiter: RateLimiter;
   allowedOrigins: readonly string[];
@@ -135,6 +146,8 @@ export function attachRealtime(
     next(connectError('NOT_FOUND'));
   });
   const nsp = io.of(SOCKET_NAMESPACE);
+  /** Set by close(): sockets dropped by a shutdown reconnect elsewhere; no presence or grace. */
+  let closing = false;
 
   nsp.use((socket: PlaySocket, next) => {
     void (async () => {
@@ -202,10 +215,17 @@ export function attachRealtime(
       return true;
     }
 
+    /** The player's last socket left the room: tell the room, start any match grace. */
+    async function gone(roomId: string): Promise<void> {
+      if (closing) return;
+      await emitPresence(roomId, handle, false);
+      await o.matches.playerDisconnected(roomId, playerId);
+    }
+
     async function leaveSocketRoom(roomId: string): Promise<void> {
       await socket.leave(roomChannel(roomId));
       const { last } = await o.presence.disconnect(roomId, entry());
-      if (last) await emitPresence(roomId, handle, false);
+      if (last) await gone(roomId);
     }
 
     /** Validates, rate-limits and acks one client event. */
@@ -285,6 +305,27 @@ export function attachRealtime(
       return result;
     });
 
+    onEvent('match:start', MatchStartEvent, MatchStartAck, async ({ roomId }) => {
+      if (joinedRoom(socket) !== roomId) throw new AppError('NOT_FOUND', 'Join the room first');
+      return o.matches.start(playerId, roomId);
+    });
+
+    onEvent('match:guess', MatchGuessEvent, MatchGuessResultPayload, async (input) => {
+      const { allowed } = await o.limiter.hit(
+        'match-guess',
+        playerId,
+        o.limits.guessesPerWindow,
+        o.limits.guessWindowSeconds,
+      );
+      if (!allowed) throw new AppError('RATE_LIMITED', 'Slow down');
+      return o.matches.guess(playerId, input);
+    });
+
+    // `lastSeq` is accepted for the PRD shape; the answer is always the full snapshot.
+    onEvent('match:resync', MatchResyncEvent, MatchView, async ({ matchId }) =>
+      o.matches.view(playerId, matchId),
+    );
+
     const heartbeat = setInterval(
       () => {
         const roomId = joinedRoom(socket);
@@ -303,7 +344,7 @@ export function attachRealtime(
       if (roomId === undefined) return;
       void o.presence
         .disconnect(roomId, entry())
-        .then(({ last }) => (last ? emitPresence(roomId, handle, false) : undefined))
+        .then(({ last }) => (last ? gone(roomId) : undefined))
         .catch((err: unknown) => {
           o.logger.warn({ err }, 'presence disconnect failed');
         });
@@ -314,6 +355,7 @@ export function attachRealtime(
     io,
     nsp,
     close: async () => {
+      closing = true;
       await io.close();
       await Promise.allSettled([pub.quit(), sub.quit()]);
     },

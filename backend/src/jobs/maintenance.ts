@@ -6,7 +6,10 @@ import { expireIdleRooms, type RoomChange } from '../modules/matches/room.servic
 /** Repeating housekeeping jobs (Backend PRD §1: BullMQ, run by the `worker` process). */
 export const MAINTENANCE_QUEUE = 'maintenance';
 
-export const MAINTENANCE_JOBS = { roomsExpire: 'rooms.expire' } as const;
+export const MAINTENANCE_JOBS = {
+  roomsExpire: 'rooms.expire',
+  matchesSweep: 'matches.sweep',
+} as const;
 
 export interface MaintenanceOptions {
   /** BullMQ needs its own connections (`maxRetriesPerRequest: null`), not the app client. */
@@ -16,6 +19,9 @@ export interface MaintenanceOptions {
   roomSweepEveryMs: number;
   /** Receives expired rooms after commit, to tell their sockets (`room:state`). */
   publishRoomChanges?: (changes: readonly RoomChange[]) => void;
+  /** Applies match starts and deadlines whose timers were lost (backstop for M4-3). */
+  sweepMatches?: () => Promise<number>;
+  matchSweepEveryMs?: number;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -41,6 +47,13 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
     { every: options.roomSweepEveryMs },
     { name: MAINTENANCE_JOBS.roomsExpire, opts: { removeOnComplete: 100, removeOnFail: 500 } },
   );
+  if (options.sweepMatches !== undefined) {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.matchesSweep,
+      { every: options.matchSweepEveryMs ?? 10_000 },
+      { name: MAINTENANCE_JOBS.matchesSweep, opts: { removeOnComplete: 100, removeOnFail: 500 } },
+    );
+  }
 
   const worker = new Worker(
     MAINTENANCE_QUEUE,
@@ -53,6 +66,11 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
             options.publishRoomChanges?.(changes);
           }
           return { expired: changes.length };
+        }
+        case MAINTENANCE_JOBS.matchesSweep: {
+          const moved = (await options.sweepMatches?.()) ?? 0;
+          if (moved > 0) logger.warn({ moved }, 'match timers caught up by the sweep');
+          return { moved };
         }
         default:
           throw new Error(`unknown maintenance job ${job.name}`);

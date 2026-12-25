@@ -1677,6 +1677,195 @@
             "additionalProperties": false
           }
         ]
+      },
+      "MatchView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{2,32}$/u"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "completed",
+              "aborted"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wordLength": {
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "type": "integer"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "attemptsUsed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "solved",
+                    "failed",
+                    "disconnected",
+                    "forfeited"
+                  ]
+                }
+              },
+              "required": [
+                "handle",
+                "attemptsUsed",
+                "status"
+              ]
+            }
+          },
+          "me": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "solved",
+                  "failed",
+                  "disconnected",
+                  "forfeited"
+                ]
+              },
+              "guesses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attemptNo": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "guess": {
+                      "type": "string",
+                      "pattern": "^[A-Z]+$/u"
+                    },
+                    "feedback": {
+                      "type": "string",
+                      "pattern": "^[CPA]+$"
+                    }
+                  },
+                  "required": [
+                    "attemptNo",
+                    "guess",
+                    "feedback"
+                  ]
+                }
+              },
+              "attemptsLeft": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "status",
+              "guesses",
+              "attemptsLeft"
+            ]
+          },
+          "result": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "solvedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "solved",
+                    "failed",
+                    "disconnected",
+                    "forfeited"
+                  ]
+                }
+              },
+              "required": [
+                "handle",
+                "rank",
+                "attempts",
+                "solvedAt",
+                "status"
+              ]
+            }
+          },
+          "answer": {
+            "type": "string",
+            "pattern": "^[A-Z]+$/u"
+          }
+        },
+        "required": [
+          "id",
+          "roomId",
+          "gameId",
+          "status",
+          "seq",
+          "wordLength",
+          "maxAttempts",
+          "startsAt",
+          "deadlineAt",
+          "players",
+          "me"
+        ]
       }
     },
     "parameters": {}
@@ -3602,6 +3791,63 @@
           },
           "409": {
             "description": "CONFLICT (match in progress)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/matches/{id}": {
+      "get": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "A head-to-head match I played in",
+        "description": "Participants only. Opponents appear as progress (attempt counts and status), never letters. `answer` and `result` are present only once the match has ended.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (no such match, or you did not play in it)",
             "content": {
               "application/json": {
                 "schema": {

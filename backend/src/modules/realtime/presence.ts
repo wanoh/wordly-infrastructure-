@@ -17,6 +17,8 @@ export interface Presence {
   clear(roomId: string, playerId: string): Promise<void>;
   /** Handles of players with at least one live socket in the room. */
   connectedHandles(roomId: string): Promise<string[]>;
+  /** Whether this player has at least one live socket in the room. */
+  isConnected(roomId: string, playerId: string): Promise<boolean>;
 }
 
 const key = (roomId: string) => `wordplay:presence:v1:${roomId}`;
@@ -88,5 +90,9 @@ export class RedisPresence implements Presence {
 
   async connectedHandles(roomId: string): Promise<string[]> {
     return [...new Set((await this.#live(roomId)).map((m) => m.handle))];
+  }
+
+  async isConnected(roomId: string, playerId: string): Promise<boolean> {
+    return (await this.#live(roomId)).some((m) => m.playerId === playerId);
   }
 }
