@@ -283,6 +283,144 @@
     },
     "loading": "Loading…",
     "loadError": "Couldn't load this. Check your connection.",
+    "retry": "Try again",
+    "rooms": {
+      "title": "Play a friend",
+      "body": "Race a friend to the same word in a private room.",
+      "open": "Rooms"
+    }
+  },
+  "rooms": {
+    "title": "Rooms",
+    "back": "Back",
+    "loading": "Loading your room…",
+    "create": {
+      "title": "Start a room",
+      "body": "Invite a friend with a link or a code. You both get the same word; fewer guesses wins.",
+      "button": "Create a room",
+      "unavailable": "Head-to-head isn't available right now."
+    },
+    "join": {
+      "title": "Have a code?",
+      "label": "Room code",
+      "placeholder": "ABC234",
+      "button": "Join",
+      "invalid": "Codes are 6 letters and numbers."
+    },
+    "lobby": {
+      "code": "Room code",
+      "host": "Host",
+      "you": "you",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "online": "Online",
+      "offline": "Away",
+      "openSeat": "Waiting for a player…",
+      "readyButton": "I'm ready",
+      "unreadyButton": "Not ready yet",
+      "start": "Start match",
+      "hint": {
+        "not_host": "The host starts the match.",
+        "waiting_for_players": "Invite a friend to start.",
+        "not_ready": "Everyone must be ready to start.",
+        "in_match": "A match is being played.",
+        "closed": "This room has closed."
+      },
+      "invite": "Invite",
+      "leave": "Leave room",
+      "close": "Close room",
+      "inMatch": "A match is on.",
+      "backToMatch": "Back to the match"
+    },
+    "share": {
+      "title": "Invite a friend",
+      "body": "Send the link, or tell them the code.",
+      "link": "Invite link",
+      "share": "Share invite",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "failed": "Couldn't share. Copy the code instead.",
+      "text": "Play Wordplay with me! Join my room with code {code}: {url}",
+      "close": "Close"
+    },
+    "ended": {
+      "closed": "This room has closed.",
+      "expired": "This room closed after a while without play.",
+      "newRoom": "Start a new room"
+    },
+    "connection": {
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…"
+    },
+    "problems": {
+      "limit_reached": "You've created all the rooms your plan allows today.",
+      "room_full": "This room is full.",
+      "room_closed": "This room has closed.",
+      "bad_code": "No room has this code. Check it and try again.",
+      "too_many_codes": "Too many wrong codes. Try again in a few minutes.",
+      "unavailable": "Rooms aren't available right now.",
+      "offline": "You're offline. Check your connection.",
+      "not_ready": "Not everyone is ready yet.",
+      "unknown": "Something went wrong. Try again.",
+      "already_in_room": "You're already in another room. Leave it first to join this one."
+    },
     "retry": "Try again"
+  },
+  "invite": {
+    "joining": "Joining the room…",
+    "missing": "This invite link is incomplete.",
+    "toRooms": "Go to rooms"
+  },
+  "match": {
+    "title": "Match",
+    "back": "Back to the room",
+    "loading": "Loading the match…",
+    "startsIn": "Starting in",
+    "getReady": "Get ready!",
+    "timeLeft": "Time left",
+    "sending": "Sending…",
+    "reconnecting": "Reconnecting…",
+    "waiting": "Waiting for the others to finish…",
+    "opponentsLabel": "Opponents",
+    "attempts": "{n} of {max} guesses",
+    "status": {
+      "active": "Playing",
+      "solved": "Solved",
+      "failed": "Out of guesses",
+      "disconnected": "Away",
+      "forfeited": "Left"
+    },
+    "away": "Away",
+    "notices": {
+      "not_enough_letters": "Not enough letters",
+      "not_in_word_list": "Not in word list",
+      "invalid_guess": "That guess can't be used",
+      "slow_down": "Slow down a little"
+    },
+    "errors": {
+      "not_found": "This match doesn't exist or you didn't play in it.",
+      "offline": "You're offline. Check your connection.",
+      "unavailable": "Matches aren't available right now.",
+      "unknown": "Something went wrong loading the match."
+    },
+    "retry": "Try again",
+    "results": {
+      "title": "Match over",
+      "won": "You won!",
+      "tied": "It's a tie!",
+      "lost": "Well played!",
+      "place": "You came {rank} of {total}.",
+      "answerWas": "The word was {answer}",
+      "ranking": "Ranking",
+      "solvedIn": "Solved in {n}",
+      "notSolved": "Not solved",
+      "left": "Left",
+      "rematch": "Rematch",
+      "rematchFailed": "Couldn't get ready. Try from the room.",
+      "toRoom": "Back to the room",
+      "home": "Home",
+      "close": "Close",
+      "show": "Results"
+    }
   }
 }
