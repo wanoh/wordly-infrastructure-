@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from '../src/config/env.ts';
+import { ConfigError, loadConfig, treasuryCheckEnabled } from '../src/config/env.ts';
 import { testEnv } from './helpers/env.ts';
 
 const prod = {
@@ -110,6 +110,31 @@ describe('loadConfig', () => {
       DEVICE_CRED_PEPPER: 'b'.repeat(32),
       PLAYER_REF_SECRET: 'c'.repeat(32),
     };
+
+    it('checks the treasury Safe by default; production refuses turning it off', () => {
+      expect(treasuryCheckEnabled(loadConfig(testEnv()))).toBe(false);
+      expect(treasuryCheckEnabled(loadConfig(testEnv({ TREASURY_CHECK: 'safe' })))).toBe(true);
+      const staging = loadConfig(testEnv({ ...prod, ...secrets, DEPLOY_ENV: 'staging' }));
+      expect(treasuryCheckEnabled(staging)).toBe(true);
+      expect(staging.TREASURY_MIN_THRESHOLD).toBe(2);
+      expect(
+        treasuryCheckEnabled(
+          loadConfig(
+            testEnv({ ...prod, ...secrets, DEPLOY_ENV: 'staging', TREASURY_CHECK: 'off' }),
+          ),
+        ),
+      ).toBe(false);
+      expect(() =>
+        loadConfig(
+          testEnv({ ...prod, ...secrets, DEPLOY_ENV: 'production', TREASURY_CHECK: 'off' }),
+        ),
+      ).toThrow(/TREASURY_CHECK: cannot be off in production/u);
+      expect(() =>
+        loadConfig(
+          testEnv({ ...prod, ...secrets, DEPLOY_ENV: 'production', TREASURY_MIN_THRESHOLD: '1' }),
+        ),
+      ).toThrow(/TREASURY_MIN_THRESHOLD: must be at least 2 in production/u);
+    });
 
     it('accepts https origins and distinct secrets', () => {
       expect(loadConfig(testEnv({ ...prod, ...secrets })).NODE_ENV).toBe('production');

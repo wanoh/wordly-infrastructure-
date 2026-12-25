@@ -112,6 +112,14 @@ export const EnvSchema = z
     CHAIN_RPC_URL_FALLBACK: z.url({ protocol: /^https?$/u }).optional(),
     /** Payments (General PRD §11.1, D-02). Unset treasury → payments answer CHAIN_UNAVAILABLE. */
     TREASURY_ADDRESS: Address.optional(),
+    /**
+     * `safe`: at boot the treasury must be a Safe (code + getThreshold/getOwners) with a
+     * threshold of at least TREASURY_MIN_THRESHOLD, or the process stops (General PRD
+     * §11.1, L14). Default `safe` when NODE_ENV=production, `off` otherwise (local chains
+     * and tests pay an account). DEPLOY_ENV=production refuses `off`.
+     */
+    TREASURY_CHECK: z.enum(['safe', 'off']).optional(),
+    TREASURY_MIN_THRESHOLD: z.coerce.number().int().min(1).max(20).default(2),
     PAYMENT_TOKENS_JSON: paymentTokens.default({}),
     /** Blocks a payment must be buried under before fulfilment (General PRD §11.1: 3). */
     PAYMENT_CONFIRMATIONS: z.coerce.number().int().min(1).max(64).default(3),
@@ -242,6 +250,20 @@ export const EnvSchema = z
         });
       }
     }
+    if (env.DEPLOY_ENV === 'production' && env.TREASURY_CHECK === 'off') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TREASURY_CHECK'],
+        message: 'cannot be off in production (the treasury must be a Safe)',
+      });
+    }
+    if (env.DEPLOY_ENV === 'production' && env.TREASURY_MIN_THRESHOLD < 2) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TREASURY_MIN_THRESHOLD'],
+        message: 'must be at least 2 in production',
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     const insecure = (value: string) => {
       const url = new URL(value);
@@ -274,6 +296,11 @@ export const EnvSchema = z
   });
 
 export type Config = z.output<typeof EnvSchema>;
+
+/** Whether the boot treasury check runs (TREASURY_CHECK, defaulting by NODE_ENV). */
+export function treasuryCheckEnabled(config: Config): boolean {
+  return (config.TREASURY_CHECK ?? (config.NODE_ENV === 'production' ? 'safe' : 'off')) === 'safe';
+}
 
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';

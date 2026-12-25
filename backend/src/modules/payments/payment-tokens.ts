@@ -1,5 +1,7 @@
 import { quoteAmountUnits, type PaymentTokenView } from '@wordplay/schemas';
-import type { TokenReader } from '../../infra/chain.ts';
+import type { Address } from 'viem';
+import { treasuryCheckEnabled, type Config } from '../../config/env.ts';
+import type { TokenReader, TreasuryInfo, TreasuryReader } from '../../infra/chain.ts';
 
 /** A configured token disagrees with its contract: payments must not run on that config. */
 export class PaymentTokenMismatchError extends Error {
@@ -35,6 +37,48 @@ export async function assertPaymentTokens(
   if (mismatches.length > 0) throw new PaymentTokenMismatchError(mismatches);
 }
 
+/** What the treasury must be (General PRD §11.1: a Safe multisig, never a hot key; L14). */
+export interface TreasuryRequirement {
+  address: Address;
+  reader: TreasuryReader;
+  /** Lowest acceptable Safe threshold (`TREASURY_MIN_THRESHOLD`). */
+  minThreshold: number;
+}
+
+/** Why `info` is not an acceptable treasury; empty when it is. Addresses and counts only. */
+export function treasuryProblems(
+  address: Address,
+  info: TreasuryInfo,
+  minThreshold: number,
+): string[] {
+  switch (info.kind) {
+    case 'eoa':
+      return [`treasury ${address} has no contract code: it must be a Safe multisig, never a key`];
+    case 'contract':
+      return [`treasury ${address} is a contract but not a Safe (getThreshold/getOwners failed)`];
+    case 'safe':
+      return info.threshold < minThreshold
+        ? [
+            `treasury ${address} Safe threshold is ${String(info.threshold)} of ${String(info.owners)}, below TREASURY_MIN_THRESHOLD ${String(minThreshold)}`,
+          ]
+        : [];
+  }
+}
+
+/** The requirement for this config, when the check is on and payments are configured. */
+export function treasuryRequirement(
+  config: Config,
+  reader: TreasuryReader | undefined,
+): TreasuryRequirement | undefined {
+  if (config.TREASURY_ADDRESS === undefined || reader === undefined) return undefined;
+  if (!treasuryCheckEnabled(config)) return undefined;
+  return {
+    address: config.TREASURY_ADDRESS,
+    reader,
+    minThreshold: config.TREASURY_MIN_THRESHOLD,
+  };
+}
+
 export type PaymentTokensState = 'disabled' | 'unverified' | 'verified' | 'mismatch';
 
 /**
@@ -51,11 +95,15 @@ export class PaymentTokens {
   #inFlight: Promise<PaymentTokensState> | undefined;
   #lastAttempt = Number.NEGATIVE_INFINITY;
   #mismatches: readonly string[] = [];
+  readonly #treasury: TreasuryRequirement | undefined;
+  #treasuryInfo: TreasuryInfo | undefined;
 
   constructor(options: {
     tokens: readonly PaymentTokenView[];
     /** Undefined when payments are not configured (no treasury or RPC). */
     reader: TokenReader | undefined;
+    /** Checked with the tokens when set (`TREASURY_CHECK=safe`). */
+    treasury?: TreasuryRequirement | undefined;
     retrySeconds?: number;
     now?: () => number;
   }) {
@@ -63,6 +111,7 @@ export class PaymentTokens {
     this.#reader = options.reader;
     this.#retryMs = (options.retrySeconds ?? 30) * 1000;
     this.#now = options.now ?? Date.now;
+    this.#treasury = options.treasury;
     this.#state =
       options.reader === undefined || options.tokens.length === 0 ? 'disabled' : 'unverified';
   }
@@ -74,6 +123,11 @@ export class PaymentTokens {
   /** What disagreed, once `state` is `mismatch` (addresses and values only; no secrets). */
   get mismatches(): readonly string[] {
     return this.#mismatches;
+  }
+
+  /** What the treasury check found (undefined when it is off or has not run). */
+  get treasury(): TreasuryInfo | undefined {
+    return this.#treasuryInfo;
   }
 
   /** Configured tokens, in preference order, whatever their state. */
@@ -90,14 +144,21 @@ export class PaymentTokens {
     if (reader === undefined || this.#state !== 'unverified') return Promise.resolve(this.#state);
     this.#inFlight ??= (async () => {
       this.#lastAttempt = this.#now();
+      const problems: string[] = [];
       try {
         await assertPaymentTokens(this.#tokens, reader);
-        this.#state = 'verified';
       } catch (err) {
         if (!(err instanceof PaymentTokenMismatchError)) throw err;
-        this.#mismatches = err.mismatches;
-        this.#state = 'mismatch';
+        problems.push(...err.mismatches);
       }
+      const treasury = this.#treasury;
+      if (treasury) {
+        const info = await treasury.reader.treasuryInfo(treasury.address);
+        this.#treasuryInfo = info;
+        problems.push(...treasuryProblems(treasury.address, info, treasury.minThreshold));
+      }
+      this.#mismatches = problems;
+      this.#state = problems.length === 0 ? 'verified' : 'mismatch';
       return this.#state;
     })().finally(() => {
       this.#inFlight = undefined;

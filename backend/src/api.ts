@@ -36,10 +36,11 @@ import {
   type PaymentChainReader,
   type ReceiptReader,
   type TokenReader,
+  type TreasuryReader,
 } from './infra/chain.ts';
 import { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { BullMqPaymentVerifications } from './jobs/payment-verifications.ts';
-import { PaymentTokens } from './modules/payments/payment-tokens.ts';
+import { PaymentTokens, treasuryRequirement } from './modules/payments/payment-tokens.ts';
 import { PurchaseService, type PaymentVerifications } from './modules/payments/purchase.service.ts';
 import { purchaseRouter } from './modules/payments/purchase.routes.ts';
 import { miniPayRouter } from './modules/identity/minipay.routes.ts';
@@ -65,6 +66,8 @@ export interface ApiDependencies {
   chain?: ReceiptReader;
   /** Token metadata for the payment assertion; defaults to the same viem reader. */
   tokenReader?: TokenReader;
+  /** Treasury Safe check (TREASURY_CHECK=safe); defaults to the viem reader. */
+  treasuryReader?: TreasuryReader;
   /** Receipts, logs and block times for payment verification; defaults to the viem reader. */
   paymentChain?: PaymentChainReader;
   /** Defaults to a BullMQ producer on REDIS_URL. */
@@ -241,6 +244,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
   const paymentTokens = new PaymentTokens({
     tokens: config.PAYMENT_TOKENS_JSON[String(config.CHAIN_ID)] ?? [],
     reader: config.TREASURY_ADDRESS === undefined ? undefined : (deps.tokenReader ?? viemReader),
+    treasury: treasuryRequirement(config, deps.treasuryReader ?? viemReader),
   });
   // No queue while payments are off: no order can be submitted without a treasury.
   const paymentVerifications: PaymentVerifications | undefined =

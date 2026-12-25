@@ -72,6 +72,14 @@ envVarGroups:
         value: '0x2307a82B193de1bACD47fd304b7063B3A0F9032D'
       - key: CHAIN_RPC_URL
         value: https://forno.celo-sepolia.celo-testnet.org
+      # Payments stay off until finance creates the staging treasury Safe (M5-8,
+      # docs/runbooks/treasury.md §2). Then add, all public values:
+      #   TREASURY_ADDRESS=<Safe on Celo Sepolia>
+      #   PAYMENT_TOKENS_JSON=<Sepolia list from backend/.env.example>
+      #   MINIPAY_ADD_CASH_DEEPLINK=https://link.minipay.xyz/add_cash?tokens=USDM,USDC,USDT
+      # TREASURY_CHECK defaults to safe here (NODE_ENV=production); boot refuses a non-Safe.
+      - key: TREASURY_MIN_THRESHOLD
+        value: '2'
       - key: DAILY_TZ
         value: UTC
       - key: LOG_LEVEL
