@@ -105,3 +105,64 @@ export const PurchaseOrderView = z.object({
   fulfilledAt: IsoDateTime.nullable(),
 });
 export type PurchaseOrderView = z.output<typeof PurchaseOrderView>;
+
+// ---------------------------------------------------------------------------------------
+// Refunds (Backend PRD §4.5 `refund_records`, §10; D-11). Support requests, finance approves
+// (the gems are reversed), finance pays back from the treasury Safe outside the backend and
+// records the tx. Admin endpoints arrive with M9; these shapes are shared with them.
+
+export const REFUND_STATUSES = ['requested', 'approved', 'executed', 'rejected'] as const;
+export const RefundStatus = z.enum(REFUND_STATUSES);
+export type RefundStatus = z.output<typeof RefundStatus>;
+
+export const REFUND_METHODS = ['onchain', 'psp', 'none'] as const;
+export const RefundMethod = z.enum(REFUND_METHODS);
+export type RefundMethod = z.output<typeof RefundMethod>;
+
+export const RefundRequestInput = z.strictObject({
+  orderId: Uuid,
+  reason: z.string().trim().min(3).max(500),
+});
+export type RefundRequestInput = z.output<typeof RefundRequestInput>;
+
+/**
+ * `gems` lets finance reverse fewer gems than the pack credited when some were spent
+ * (finance's decision, Backend PRD §10); omitted = all of them.
+ */
+export const ApproveRefundInput = z.strictObject({
+  gems: DecimalString.optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type ApproveRefundInput = z.output<typeof ApproveRefundInput>;
+
+export const RejectRefundInput = z.strictObject({ note: z.string().trim().min(3).max(500) });
+export type RejectRefundInput = z.output<typeof RejectRefundInput>;
+
+/** `onchain` needs the treasury Safe's refund tx; `none` = nothing to pay back. */
+export const RecordRefundExecutionInput = z.discriminatedUnion('method', [
+  z.strictObject({ method: z.literal('onchain'), txHash: TxHash }),
+  z.strictObject({ method: z.literal('none'), note: z.string().trim().min(3).max(500) }),
+]);
+export type RecordRefundExecutionInput = z.output<typeof RecordRefundExecutionInput>;
+
+export const RefundRecordView = z.object({
+  id: Uuid,
+  orderId: Uuid,
+  status: RefundStatus,
+  method: RefundMethod.nullable(),
+  /** Gems taken back from the purchased bucket (0 until approved). */
+  gemsReversed: DecimalString,
+  /** What the order credited, for comparison. */
+  gemsCredited: DecimalString,
+  refundTxHash: TxHash.nullable(),
+  reason: z.string(),
+  decisionNote: z.string().nullable(),
+  requestedBy: z.string(),
+  approvedBy: z.string().nullable(),
+  rejectedBy: z.string().nullable(),
+  executedBy: z.string().nullable(),
+  createdAt: IsoDateTime,
+  decidedAt: IsoDateTime.nullable(),
+  executedAt: IsoDateTime.nullable(),
+});
+export type RefundRecordView = z.output<typeof RefundRecordView>;
