@@ -1,6 +1,11 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthSessionResponse,
+  BuyCosmeticResponse,
+  EquipRequest,
+  GemBalanceView,
+  InventoryView,
+  ShopCosmeticsResponse,
   MyEntitlementsView,
   ActiveGameSessionsResponse,
   CreateGameSessionRequest,
@@ -663,6 +668,101 @@ export function buildOpenApiDocument(): OpenApiDocument {
       200: { description: 'Match', content: json(MatchView.meta({ id: 'MatchView' })) },
       401: unauthenticated,
       404: errorResponse('NOT_FOUND (no such match, or you did not play in it)'),
+    },
+  });
+
+  // Economy, shop, inventory (Backend PRD §5.5) -------------------------------------------
+  const inventoryView = InventoryView.meta({ id: 'InventoryView' });
+  const itemIdParam = z.object({ itemId: Uuid });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/economy/balance',
+    tags: ['economy'],
+    summary: 'My gem balance, per bucket (purchased, earned, promo) and in total',
+    description: 'Amounts are decimal strings.',
+    ...authed,
+    responses: {
+      200: { description: 'Balance', content: json(GemBalanceView.meta({ id: 'GemBalanceView' })) },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/shop/cosmetics',
+    tags: ['shop'],
+    summary: 'Cosmetics on sale now, with my ownership and whether I can buy or use each',
+    ...authed,
+    responses: {
+      200: {
+        description: 'Catalogue',
+        content: json(ShopCosmeticsResponse.meta({ id: 'ShopCosmeticsResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/shop/cosmetics/{itemId}/buy',
+    tags: ['shop'],
+    summary: 'Buy a cosmetic with gems (spend and grant in one transaction)',
+    description:
+      'Gems are taken promo → earned → purchased (D-11). Items bought with gems are permanent. Needs the collection of the item (cosmetics.collections).',
+    ...authed,
+    parameters: [
+      csrfHeader,
+      {
+        name: IDEMPOTENCY_HEADER,
+        in: 'header' as const,
+        required: true,
+        schema: { type: 'string' as const, format: 'uuid' },
+        description: 'Same key replays the first response; nothing is charged twice',
+      },
+    ],
+    request: { params: itemIdParam },
+    responses: {
+      201: {
+        description: 'Bought',
+        content: json(BuyCosmeticResponse.meta({ id: 'BuyCosmeticResponse' })),
+      },
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin) or ENTITLEMENT_REQUIRED (higher pass)'),
+      404: errorResponse('NOT_FOUND (not on sale)'),
+      409: errorResponse(
+        'INSUFFICIENT_GEMS, CONFLICT (already owned or free), IDEMPOTENCY_CONFLICT',
+      ),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/inventory',
+    tags: ['inventory'],
+    summary: 'My cosmetics (free presets included) and what is equipped',
+    ...authed,
+    responses: {
+      200: { description: 'Inventory', content: json(inventoryView) },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/v1/inventory/equipped',
+    tags: ['inventory'],
+    summary: 'Equip an owned item in its slot, or empty a slot (itemId null)',
+    description:
+      'Slot = category. Subscription items are usable only while a pass opens their collection. The avatar slot also sets the profile avatar.',
+    ...authed,
+    ...writeParams,
+    request: { body: { required: true, content: json(EquipRequest.meta({ id: 'EquipRequest' })) } },
+    responses: {
+      200: { description: 'Inventory after the change', content: json(inventoryView) },
+      400: errorResponse('VALIDATION_FAILED (item does not fit the slot)'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED'),
     },
   });
 

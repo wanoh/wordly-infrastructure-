@@ -9,7 +9,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { consents, playerProfiles, players } from '../../db/schema/index.ts';
 import { PG_UNIQUE_VIOLATION, isConstraintViolation } from '../../db/pg-error.ts';
 import { AppError } from '../../http/errors.ts';
-import type { Database } from '../../infra/db.ts';
+import type { Database, Transaction } from '../../infra/db.ts';
 import { checkBio } from './bio.ts';
 import { checkNickname } from './nickname.ts';
 
@@ -32,6 +32,8 @@ export interface ProfileServiceOptions {
   db: Database;
   supportedLanguages: readonly string[];
   requiredConsents: { terms: string; privacy: string };
+  /** Sets the avatar through inventory (ownership, slot); without it only clearing works. */
+  equipAvatar?: (playerId: string, itemId: string | null, tx: Transaction) => Promise<unknown>;
   now?: () => Date;
 }
 
@@ -40,12 +42,14 @@ export class ProfileService {
   readonly #db: Database;
   readonly #languages: ReadonlySet<string>;
   readonly #required: { terms: string; privacy: string };
+  readonly #equipAvatar: ProfileServiceOptions['equipAvatar'];
   readonly #now: () => Date;
 
   constructor(options: ProfileServiceOptions) {
     this.#db = options.db;
     this.#languages = new Set(options.supportedLanguages);
     this.#required = options.requiredConsents;
+    this.#equipAvatar = options.equipAvatar;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -122,21 +126,29 @@ export class ProfileService {
       if (!this.#languages.has(language)) throw fieldError('language', 'unsupported_language');
       values.language = language;
     }
-    if (patch.avatarItemId !== undefined) {
-      // Avatars are preset/owned cosmetics only (D-10). Ownership arrives with inventory
-      // (M5-3); until then nothing is owned, so only clearing is possible.
-      if (patch.avatarItemId !== null) {
-        throw new AppError('ITEM_NOT_OWNED', 'You do not own that avatar');
-      }
-      values.avatarItemId = null;
-    }
     if (patch.visibility !== undefined) values.visibility = patch.visibility;
 
     try {
-      await this.#db
-        .update(playerProfiles)
-        .set({ ...values, updatedAt: this.#now() })
-        .where(eq(playerProfiles.playerId, playerId));
+      await this.#db.transaction(async (tx) => {
+        await tx
+          .update(playerProfiles)
+          .set({ ...values, updatedAt: this.#now() })
+          .where(eq(playerProfiles.playerId, playerId));
+        if (patch.avatarItemId !== undefined) {
+          // Avatars are preset/owned cosmetics only (D-10): equipping checks ownership.
+          if (this.#equipAvatar === undefined) {
+            if (patch.avatarItemId !== null) {
+              throw new AppError('ITEM_NOT_OWNED', 'You do not own that avatar');
+            }
+            await tx
+              .update(playerProfiles)
+              .set({ avatarItemId: null })
+              .where(eq(playerProfiles.playerId, playerId));
+          } else {
+            await this.#equipAvatar(playerId, patch.avatarItemId, tx);
+          }
+        }
+      });
     } catch (err) {
       if (isConstraintViolation(err, PG_UNIQUE_VIOLATION, 'player_profiles_nickname_norm_unique')) {
         throw fieldError('nickname', 'taken');
