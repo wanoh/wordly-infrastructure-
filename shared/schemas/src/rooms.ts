@@ -82,6 +82,11 @@ export const RoomView = z.object({
    * status). The same number orders REST answers and `room:state` events; keep the highest.
    */
   seq: z.int().min(0),
+  /**
+   * The match being played here (pending or active), else null: a client that reconnects
+   * or reloads mid-match sends `match:resync` for it.
+   */
+  currentMatchId: Uuid.nullable(),
   /** Current members, host first, then in joining order. */
   members: z.array(RoomMemberView),
   /** The caller's role while a member; null once they have left. */

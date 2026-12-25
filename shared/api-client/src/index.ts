@@ -23,3 +23,14 @@ export {
   ResponseValidationError,
 } from './errors.js';
 export { newIdempotencyKey } from './idempotency.js';
+export {
+  PlayClient,
+  SeqFeed,
+  SocketAckError,
+  SocketValidationError,
+  type FeedVerdict,
+  type PlayClientOptions,
+  type PlayEvent,
+  type PlaySocket,
+  type PlayStats,
+} from './realtime.js';
