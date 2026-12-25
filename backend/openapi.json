@@ -1910,6 +1910,482 @@
           "players",
           "me"
         ]
+      },
+      "GemBalanceView": {
+        "type": "object",
+        "properties": {
+          "purchased": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          },
+          "earned": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          },
+          "promo": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+          }
+        },
+        "required": [
+          "purchased",
+          "earned",
+          "promo",
+          "total"
+        ]
+      },
+      "ShopCosmeticsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sku": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "avatar",
+                    "profile_frame",
+                    "tile_skin",
+                    "keyboard_theme",
+                    "badge",
+                    "room_theme"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string"
+                },
+                "previewAsset": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^(\\/cosmetics\\/[a-z0-9][a-z0-9/_-]*\\.(svg|webp|png)|https:\\/\\/\\S+)$/u"
+                },
+                "priceGems": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+                },
+                "minTier": {
+                  "type": "string",
+                  "enum": [
+                    "explorer",
+                    "plus",
+                    "champion"
+                  ]
+                },
+                "collection": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "plus",
+                    "premium"
+                  ]
+                },
+                "sourceRule": {
+                  "type": "string",
+                  "enum": [
+                    "shop",
+                    "achievement",
+                    "subscription"
+                  ]
+                },
+                "availableUntil": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "owned": {
+                  "type": "boolean"
+                },
+                "usable": {
+                  "type": "boolean"
+                },
+                "purchasable": {
+                  "type": "boolean"
+                },
+                "equipped": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "sku",
+                "category",
+                "name",
+                "description",
+                "previewAsset",
+                "priceGems",
+                "minTier",
+                "collection",
+                "sourceRule",
+                "availableUntil",
+                "owned",
+                "usable",
+                "purchasable",
+                "equipped"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BuyCosmeticResponse": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sku": {
+                "type": "string",
+                "minLength": 1
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "avatar",
+                  "profile_frame",
+                  "tile_skin",
+                  "keyboard_theme",
+                  "badge",
+                  "room_theme"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              },
+              "previewAsset": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^(\\/cosmetics\\/[a-z0-9][a-z0-9/_-]*\\.(svg|webp|png)|https:\\/\\/\\S+)$/u"
+              },
+              "priceGems": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "minTier": {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "plus",
+                  "champion"
+                ]
+              },
+              "collection": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "plus",
+                  "premium"
+                ]
+              },
+              "sourceRule": {
+                "type": "string",
+                "enum": [
+                  "shop",
+                  "achievement",
+                  "subscription"
+                ]
+              },
+              "availableUntil": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "owned": {
+                "type": "boolean"
+              },
+              "usable": {
+                "type": "boolean"
+              },
+              "purchasable": {
+                "type": "boolean"
+              },
+              "equipped": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "purchase",
+                  "achievement",
+                  "subscription",
+                  "grant"
+                ]
+              },
+              "acquiredAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "sku",
+              "category",
+              "name",
+              "description",
+              "previewAsset",
+              "priceGems",
+              "minTier",
+              "collection",
+              "sourceRule",
+              "availableUntil",
+              "owned",
+              "usable",
+              "purchasable",
+              "equipped"
+            ]
+          },
+          "balance": {
+            "type": "object",
+            "properties": {
+              "purchased": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "earned": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "promo": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "total": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              }
+            },
+            "required": [
+              "purchased",
+              "earned",
+              "promo",
+              "total"
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "balance"
+        ]
+      },
+      "InventoryView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sku": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "avatar",
+                    "profile_frame",
+                    "tile_skin",
+                    "keyboard_theme",
+                    "badge",
+                    "room_theme"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string"
+                },
+                "previewAsset": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^(\\/cosmetics\\/[a-z0-9][a-z0-9/_-]*\\.(svg|webp|png)|https:\\/\\/\\S+)$/u"
+                },
+                "priceGems": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+                },
+                "minTier": {
+                  "type": "string",
+                  "enum": [
+                    "explorer",
+                    "plus",
+                    "champion"
+                  ]
+                },
+                "collection": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "plus",
+                    "premium"
+                  ]
+                },
+                "sourceRule": {
+                  "type": "string",
+                  "enum": [
+                    "shop",
+                    "achievement",
+                    "subscription"
+                  ]
+                },
+                "availableUntil": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "owned": {
+                  "type": "boolean"
+                },
+                "usable": {
+                  "type": "boolean"
+                },
+                "purchasable": {
+                  "type": "boolean"
+                },
+                "equipped": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "purchase",
+                    "achievement",
+                    "subscription",
+                    "grant"
+                  ]
+                },
+                "acquiredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "sku",
+                "category",
+                "name",
+                "description",
+                "previewAsset",
+                "priceGems",
+                "minTier",
+                "collection",
+                "sourceRule",
+                "availableUntil",
+                "owned",
+                "usable",
+                "purchasable",
+                "equipped"
+              ]
+            }
+          },
+          "equipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "enum": [
+                    "avatar",
+                    "profile_frame",
+                    "tile_skin",
+                    "keyboard_theme",
+                    "badge",
+                    "room_theme"
+                  ]
+                },
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "slot",
+                "itemId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items",
+          "equipped"
+        ]
+      },
+      "EquipRequest": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "enum": [
+              "avatar",
+              "profile_frame",
+              "tile_skin",
+              "keyboard_theme",
+              "badge",
+              "room_theme"
+            ]
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "slot",
+          "itemId"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -3892,6 +4368,285 @@
           },
           "404": {
             "description": "NOT_FOUND (no such match, or you did not play in it)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/economy/balance": {
+      "get": {
+        "tags": [
+          "economy"
+        ],
+        "summary": "My gem balance, per bucket (purchased, earned, promo) and in total",
+        "description": "Amounts are decimal strings.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GemBalanceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/cosmetics": {
+      "get": {
+        "tags": [
+          "shop"
+        ],
+        "summary": "Cosmetics on sale now, with my ownership and whether I can buy or use each",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalogue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopCosmeticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/cosmetics/{itemId}/buy": {
+      "post": {
+        "tags": [
+          "shop"
+        ],
+        "summary": "Buy a cosmetic with gems (spend and grant in one transaction)",
+        "description": "Gems are taken promo → earned → purchased (D-11). Items bought with gems are permanent. Needs the collection of the item (cosmetics.collections).",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Same key replays the first response; nothing is charged twice"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "itemId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Bought",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyCosmeticResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin) or ENTITLEMENT_REQUIRED (higher pass)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (not on sale)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INSUFFICIENT_GEMS, CONFLICT (already owned or free), IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inventory": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "My cosmetics (free presets included) and what is equipped",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inventory/equipped": {
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Equip an owned item in its slot, or empty a slot (itemId null)",
+        "description": "Slot = category. Subscription items are usable only while a pass opens their collection. The avatar slot also sets the profile avatar.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EquipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Inventory after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (item does not fit the slot)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,4 +1,9 @@
 import {
+  BuyCosmeticResponse,
+  EquipRequest,
+  GemBalanceView,
+  InventoryView,
+  ShopCosmeticsResponse,
   ActiveGameSessionsResponse,
   AuthSessionResponse,
   ConsentsView,
@@ -39,7 +44,7 @@ import {
 } from '@wordplay/schemas';
 import { z } from 'zod';
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /**
  * One REST operation, declared from the shared schemas. The backend's OpenAPI contract
@@ -315,6 +320,47 @@ export const ENDPOINTS = {
     params: RoomIdParams,
     response: null,
     auth: true,
+    retrySafe: true,
+  }),
+
+  // Economy, shop, inventory (Backend PRD §5.5).
+  getBalance: endpoint({
+    method: 'GET',
+    path: '/v1/economy/balance',
+    response: GemBalanceView,
+    auth: true,
+    retrySafe: true,
+  }),
+  listCosmetics: endpoint({
+    method: 'GET',
+    path: '/v1/shop/cosmetics',
+    response: ShopCosmeticsResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  buyCosmetic: endpoint({
+    method: 'POST',
+    path: '/v1/shop/cosmetics/{itemId}/buy',
+    params: z.object({ itemId: Uuid }),
+    response: BuyCosmeticResponse,
+    auth: true,
+    idempotent: true,
+    retrySafe: true,
+  }),
+  getInventory: endpoint({
+    method: 'GET',
+    path: '/v1/inventory',
+    response: InventoryView,
+    auth: true,
+    retrySafe: true,
+  }),
+  equip: endpoint({
+    method: 'PUT',
+    path: '/v1/inventory/equipped',
+    body: EquipRequest,
+    response: InventoryView,
+    auth: true,
+    // Setting a slot to the same item again is a no-op.
     retrySafe: true,
   }),
 

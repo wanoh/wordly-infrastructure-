@@ -10,6 +10,8 @@ import type { Database } from './infra/db.ts';
 import type { ReadinessCheck } from './modules/health/health.routes.ts';
 import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
+import { InventoryService } from './modules/inventory/inventory.service.ts';
+import { inventoryRouter } from './modules/inventory/inventory.routes.ts';
 import { GamesService } from './modules/games/games.service.ts';
 import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
@@ -65,6 +67,8 @@ export interface ApiServer {
   publishRoomChanges: (changes: readonly RoomChange[]) => void;
   /** For in-process timer processing (WORKER_IN_API). */
   matches: MatchService;
+  /** For the in-process unequip job (WORKER_IN_API). */
+  inventory: InventoryService;
   /** Closes the timer queue connection. */
   close(): Promise<void>;
 }
@@ -117,6 +121,8 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
   const clock = now ? { now } : {};
   const profiles = new ProfileService({
     db,
+    // The avatar is an equipped cosmetic (D-10): ownership and slot rules live in inventory.
+    equipAvatar: (playerId, itemId, tx) => inventory.equip(playerId, 'avatar', itemId, tx),
     supportedLanguages: config.SUPPORTED_LANGUAGES,
     requiredConsents: { terms: config.TERMS_VERSION, privacy: config.PRIVACY_VERSION },
     ...clock,
@@ -141,7 +147,9 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     ...clock,
   });
   // Rewards credit gems through the ledger, inside the action's transaction (§9).
-  const rewards = new RewardService({ ledger: new LedgerService(db), logger });
+  const ledger = new LedgerService(db);
+  const rewards = new RewardService({ ledger, logger });
+  const inventory = new InventoryService({ db, ledger, entitlements, ...clock });
   const gameSessions = new GameSessionService({
     db,
     wordSets: deps.wordSets,
@@ -237,6 +245,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         limits: { guessesPerMinute: config.GUESSES_PER_MINUTE },
       }),
       matchesRouter({ sessions, service: matchService }),
+      inventoryRouter({ db, sessions, service: inventory }),
       roomsRouter({
         db,
         sessions,
@@ -266,6 +275,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
       roomService.publish(changes);
     },
     matches: matchService,
+    inventory,
     close: async () => {
       if (timers instanceof BullMqMatchTimers) await timers.close();
     },

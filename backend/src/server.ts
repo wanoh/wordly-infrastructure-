@@ -9,6 +9,8 @@ import { BullMqMatchTimers, startMatchWorker } from './jobs/match-timers.ts';
 import { startMaintenance } from './jobs/maintenance.ts';
 import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
+import { InventoryService } from './modules/inventory/inventory.service.ts';
+import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
 import { MatchBroadcaster } from './modules/realtime/match-broadcaster.ts';
@@ -78,6 +80,7 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
     ? startJobs(config, logger, db, {
         publishRoomChanges: api.publishRoomChanges,
         matches: api.matches,
+        inventory: api.inventory,
       }).catch((err: unknown) => {
         logger.error({ err }, 'in-process jobs failed to start');
         return undefined;
@@ -111,6 +114,7 @@ async function startJobs(
   deps: {
     publishRoomChanges: (changes: readonly RoomChange[]) => void;
     matches: MatchService;
+    inventory: Pick<InventoryService, 'unequipLapsed'>;
   },
 ): Promise<Jobs> {
   // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
@@ -124,6 +128,8 @@ async function startJobs(
     sweepMatches: () => deps.matches.sweep(),
     matchSweepEveryMs: config.MATCH_SWEEP_SECONDS * 1000,
     ledgerInvariantPattern: config.LEDGER_INVARIANT_CRON,
+    unequipLapsed: () => deps.inventory.unequipLapsed(),
+    unequipEveryMs: config.COSMETICS_UNEQUIP_SWEEP_SECONDS * 1000,
   });
   const matchWorker = startMatchWorker({ connection, matches: deps.matches, logger });
   logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');
@@ -174,7 +180,21 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     logger,
   });
   // Deadline and forfeit completions run here, so their win rewards are granted here.
-  const rewards = new RewardService({ ledger: new LedgerService(db), logger });
+  const ledger = new LedgerService(db);
+  const rewards = new RewardService({ ledger, logger });
+  // The unequip job asks the entitlements service whether a pass still opens a collection.
+  const inventory = new InventoryService({
+    db,
+    ledger,
+    entitlements: new EntitlementsService({
+      db,
+      redis: presenceRedis,
+      dailyTimeZone: config.DAILY_TZ,
+      onCacheError: (err: unknown) => {
+        logger.warn({ err }, 'entitlements cache unavailable; reading the database');
+      },
+    }),
+  });
   const matches = new MatchService({
     db,
     rewards,
@@ -205,6 +225,7 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
       rooms.publish(changes);
     },
     matches,
+    inventory,
   });
 
   const shutdown = (signal: string) => {

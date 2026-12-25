@@ -11,6 +11,7 @@ export const MAINTENANCE_JOBS = {
   roomsExpire: 'rooms.expire',
   matchesSweep: 'matches.sweep',
   ledgerInvariant: 'ledger.invariant',
+  cosmeticsUnequip: 'cosmetics.unequip_lapsed',
 } as const;
 
 export interface MaintenanceOptions {
@@ -26,6 +27,9 @@ export interface MaintenanceOptions {
   matchSweepEveryMs?: number;
   /** Cron pattern (UTC) of the gem ledger check (Backend PRD §4.4: nightly); unset = off. */
   ledgerInvariantPattern?: string;
+  /** Unequips subscription cosmetics whose pass lapsed (Backend PRD §11); unset = off. */
+  unequipLapsed?: () => Promise<number>;
+  unequipEveryMs?: number;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -64,6 +68,17 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
       MAINTENANCE_JOBS.ledgerInvariant,
       { pattern: options.ledgerInvariantPattern, tz: 'UTC' },
       { name: MAINTENANCE_JOBS.ledgerInvariant, opts: { removeOnComplete: 30, removeOnFail: 100 } },
+    );
+  }
+
+  if (options.unequipLapsed !== undefined) {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.cosmeticsUnequip,
+      { every: options.unequipEveryMs ?? 3_600_000 },
+      {
+        name: MAINTENANCE_JOBS.cosmeticsUnequip,
+        opts: { removeOnComplete: 100, removeOnFail: 500 },
+      },
     );
   }
 
@@ -108,6 +123,11 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
             transactions: check.transactions,
             discrepancies: found,
           };
+        }
+        case MAINTENANCE_JOBS.cosmeticsUnequip: {
+          const removed = (await options.unequipLapsed?.()) ?? 0;
+          if (removed > 0) logger.info({ removed }, 'lapsed subscription cosmetics unequipped');
+          return { removed };
         }
         default:
           throw new Error(`unknown maintenance job ${job.name}`);

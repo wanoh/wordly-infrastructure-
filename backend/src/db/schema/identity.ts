@@ -10,8 +10,10 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { bytea, citext, idColumn, sqlList } from './columns.ts';
+import { cosmeticItems } from './inventory.ts';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 const createdAt = () => ts('created_at').notNull().defaultNow();
@@ -51,7 +53,8 @@ export const playerProfiles = pgTable(
     nickname: text('nickname'),
     nicknameNorm: text('nickname_norm').unique(),
     bio: varchar('bio', { length: 160 }),
-    avatarItemId: uuid('avatar_item_id'), // FK to cosmetic_items added in M5-3
+    // The equipped avatar (mirror of `equipped_items` slot `avatar`, written together).
+    avatarItemId: uuid('avatar_item_id').references((): AnyPgColumn => cosmeticItems.id),
     countryCode: char('country_code', { length: 2 }),
     language: text('language').notNull().default('en'),
     visibility: text('visibility', { enum: VISIBILITIES }).notNull().default('private'),

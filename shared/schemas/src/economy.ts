@@ -52,3 +52,12 @@ export const RewardGrantView = z.object({
   bucket: RewardBucket,
 });
 export type RewardGrantView = z.output<typeof RewardGrantView>;
+
+/** `GET /v1/economy/balance` (Backend PRD §5.5): per bucket and in total. */
+export const GemBalanceView = z.object({
+  purchased: DecimalString,
+  earned: DecimalString,
+  promo: DecimalString,
+  total: DecimalString,
+});
+export type GemBalanceView = z.output<typeof GemBalanceView>;

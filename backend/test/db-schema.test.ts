@@ -1,5 +1,8 @@
 import {
+  COSMETIC_CATEGORIES,
+  COSMETIC_SOURCE_RULES,
   GEM_ACTOR_TYPES,
+  INVENTORY_SOURCES,
   GEM_BUCKETS,
   GEM_TRANSACTION_TYPES,
   MATCH_PLAYER_STATUSES,
@@ -26,8 +29,10 @@ describe('db schema', () => {
       'audit_logs',
       'auth_identities',
       'consents',
+      'cosmetic_items',
       'daily_challenges',
       'devices',
+      'equipped_items',
       'feature_flags',
       'game_sessions',
       'games',
@@ -42,6 +47,7 @@ describe('db schema', () => {
       'moderation_reports',
       'plan_features',
       'plan_versions',
+      'player_inventory',
       'player_profiles',
       'player_stats',
       'players',
@@ -77,6 +83,12 @@ describe('db schema', () => {
     expect([...schema.DB_GEM_ACTOR_TYPES]).toEqual([...GEM_ACTOR_TYPES]);
     expect([...schema.DB_REWARD_BUCKETS]).toEqual([...REWARD_BUCKETS]);
     expect([...schema.DB_REWARD_PERIODS]).toEqual([...REWARD_PERIODS]);
+  });
+
+  it('mirrors the cosmetic enums of @wordplay/schemas', () => {
+    expect([...schema.DB_COSMETIC_CATEGORIES]).toEqual([...COSMETIC_CATEGORIES]);
+    expect([...schema.DB_COSMETIC_SOURCE_RULES]).toEqual([...COSMETIC_SOURCE_RULES]);
+    expect([...schema.DB_INVENTORY_SOURCES]).toEqual([...INVENTORY_SOURCES]);
   });
 
   it('sqlList quotes and escapes values', () => {

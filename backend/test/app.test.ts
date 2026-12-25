@@ -232,6 +232,11 @@ describe('openapi', () => {
       '/v1/rooms/{id}/leave',
       '/v1/rooms/{id}/close',
       '/v1/matches/{id}',
+      '/v1/economy/balance',
+      '/v1/shop/cosmetics',
+      '/v1/shop/cosmetics/{itemId}/buy',
+      '/v1/inventory',
+      '/v1/inventory/equipped',
     ]);
   });
 
