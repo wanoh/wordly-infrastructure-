@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createApiServer } from './api.ts';
+import { createApiServer, createPaymentVerifier } from './api.ts';
 import { ConfigError, loadConfig, type Config } from './config/env.ts';
 import { createDatabase } from './infra/db.ts';
 import { createLogger } from './infra/logger.ts';
@@ -10,7 +10,10 @@ import { startMaintenance } from './jobs/maintenance.ts';
 import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
 import { InventoryService } from './modules/inventory/inventory.service.ts';
-import type { PaymentTokens } from './modules/payments/payment-tokens.ts';
+import { PaymentTokens } from './modules/payments/payment-tokens.ts';
+import type { PaymentVerifier } from './modules/payments/payment-verifier.ts';
+import { createChainReader } from './infra/chain.ts';
+import { startPaymentWorker } from './jobs/payment-verifications.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
@@ -84,6 +87,7 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
         publishRoomChanges: api.publishRoomChanges,
         matches: api.matches,
         inventory: api.inventory,
+        payments: api.paymentVerifier,
       }).catch((err: unknown) => {
         logger.error({ err }, 'in-process jobs failed to start');
         return undefined;
@@ -140,10 +144,13 @@ async function startJobs(
     publishRoomChanges: (changes: readonly RoomChange[]) => void;
     matches: MatchService;
     inventory: Pick<InventoryService, 'unequipLapsed'>;
+    /** Undefined while payments are off. */
+    payments?: Pick<PaymentVerifier, 'verify' | 'reconcile'> | undefined;
   },
 ): Promise<Jobs> {
   // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
   const connection = { url: config.REDIS_URL, maxRetriesPerRequest: null };
+  const payments = deps.payments;
   const maintenance = await startMaintenance({
     connection,
     db,
@@ -155,12 +162,20 @@ async function startJobs(
     ledgerInvariantPattern: config.LEDGER_INVARIANT_CRON,
     unequipLapsed: () => deps.inventory.unequipLapsed(),
     unequipEveryMs: config.COSMETICS_UNEQUIP_SWEEP_SECONDS * 1000,
+    ...(payments && {
+      reconcilePayments: async () => ({ ...(await payments.reconcile()) }),
+      reconcileEveryMs: config.PAYMENT_RECONCILE_SECONDS * 1000,
+    }),
   });
   const matchWorker = startMatchWorker({ connection, matches: deps.matches, logger });
+  const paymentWorker =
+    payments === undefined
+      ? undefined
+      : startPaymentWorker({ connection, verify: (id) => payments.verify(id), logger });
   logger.info({ inApi: config.PROCESS_TYPE === 'api' }, 'jobs started');
   return {
     close: async () => {
-      await Promise.allSettled([maintenance.close(), matchWorker.close()]);
+      await Promise.allSettled([maintenance.close(), matchWorker.close(), paymentWorker?.close()]);
     },
   };
 }
@@ -245,12 +260,36 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
       logger.warn({ err }, 'match timer not armed; the sweep will apply it');
     },
   });
+  // Payment verification runs here (Backend PRD §10) once the tokens match the chain.
+  let payments: PaymentVerifier | undefined;
+  if (config.TREASURY_ADDRESS !== undefined && config.CHAIN_RPC_URL !== undefined) {
+    const chain = createChainReader({
+      chainId: config.CHAIN_ID,
+      rpcUrl: config.CHAIN_RPC_URL,
+      fallbackRpcUrl: config.CHAIN_RPC_URL_FALLBACK,
+    });
+    const tokens = new PaymentTokens({
+      tokens: config.PAYMENT_TOKENS_JSON[String(config.CHAIN_ID)] ?? [],
+      reader: chain,
+    });
+    await verifyPaymentTokens(tokens, logger);
+    payments = createPaymentVerifier({
+      config,
+      db,
+      ledger,
+      logger,
+      chain,
+      tokens,
+      treasury: config.TREASURY_ADDRESS,
+    });
+  }
   const maintenance = await startJobs(config, logger, db, {
     publishRoomChanges: (changes) => {
       rooms.publish(changes);
     },
     matches,
     inventory,
+    payments,
   });
 
   const shutdown = (signal: string) => {

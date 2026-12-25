@@ -31,7 +31,13 @@ import { RoomBroadcaster } from './modules/realtime/room-broadcaster.ts';
 import { attachRealtime, type Realtime } from './modules/realtime/socket-server.ts';
 import { roomsRouter } from './modules/matches/rooms.routes.ts';
 import { MiniPayAuthService } from './modules/identity/minipay-auth.service.ts';
-import { createChainReader, type ReceiptReader, type TokenReader } from './infra/chain.ts';
+import {
+  createChainReader,
+  type PaymentChainReader,
+  type ReceiptReader,
+  type TokenReader,
+} from './infra/chain.ts';
+import { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { BullMqPaymentVerifications } from './jobs/payment-verifications.ts';
 import { PaymentTokens } from './modules/payments/payment-tokens.ts';
 import { PurchaseService, type PaymentVerifications } from './modules/payments/purchase.service.ts';
@@ -59,6 +65,8 @@ export interface ApiDependencies {
   chain?: ReceiptReader;
   /** Token metadata for the payment assertion; defaults to the same viem reader. */
   tokenReader?: TokenReader;
+  /** Receipts, logs and block times for payment verification; defaults to the viem reader. */
+  paymentChain?: PaymentChainReader;
   /** Defaults to a BullMQ producer on REDIS_URL. */
   paymentVerifications?: PaymentVerifications;
   rateLimiter?: RateLimiter;
@@ -79,6 +87,8 @@ export interface ApiServer {
   inventory: InventoryService;
   /** Accepted tokens; boot asserts them against the chain (`verify()`). */
   paymentTokens: PaymentTokens;
+  /** For the in-process payment jobs (WORKER_IN_API); undefined while payments are off. */
+  paymentVerifier: PaymentVerifier | undefined;
   /** Closes the timer and payment queue connections. */
   close(): Promise<void>;
 }
@@ -106,7 +116,11 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
   const viemReader =
     config.CHAIN_RPC_URL === undefined
       ? undefined
-      : createChainReader({ chainId: config.CHAIN_ID, rpcUrl: config.CHAIN_RPC_URL });
+      : createChainReader({
+          chainId: config.CHAIN_ID,
+          rpcUrl: config.CHAIN_RPC_URL,
+          fallbackRpcUrl: config.CHAIN_RPC_URL_FALLBACK,
+        });
   const minipay = new MiniPayAuthService({
     db,
     sessions,
@@ -248,6 +262,20 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     },
     ...clock,
   });
+  const paymentChain = deps.paymentChain ?? viemReader;
+  const paymentVerifier =
+    config.TREASURY_ADDRESS === undefined || paymentChain === undefined
+      ? undefined
+      : createPaymentVerifier({
+          config,
+          db,
+          ledger,
+          logger,
+          chain: paymentChain,
+          tokens: paymentTokens,
+          treasury: config.TREASURY_ADDRESS,
+          ...clock,
+        });
   const gamesService = new GamesService({
     db,
     dailyTimeZone: config.DAILY_TZ,
@@ -320,6 +348,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     matches: matchService,
     inventory,
     paymentTokens,
+    paymentVerifier,
     close: async () => {
       if (timers instanceof BullMqMatchTimers) await timers.close();
       if (paymentVerifications instanceof BullMqPaymentVerifications) {
@@ -358,4 +387,36 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
       return realtime;
     },
   };
+}
+
+/** The verifier with its rules from config (shared by the API and the worker process). */
+export function createPaymentVerifier(input: {
+  config: Config;
+  db: Database;
+  ledger: LedgerService;
+  logger: Logger;
+  chain: PaymentChainReader;
+  tokens: PaymentTokens;
+  treasury: `0x${string}`;
+  now?: () => Date;
+}): PaymentVerifier {
+  const { config } = input;
+  return new PaymentVerifier({
+    db: input.db,
+    ledger: input.ledger,
+    chain: input.chain,
+    chainId: config.CHAIN_ID,
+    tokens: input.tokens,
+    treasury: input.treasury,
+    logger: input.logger,
+    rules: {
+      confirmations: config.PAYMENT_CONFIRMATIONS,
+      receiptTimeoutSeconds: config.PAYMENT_RECEIPT_TIMEOUT_SECONDS,
+      lateGraceSeconds: config.PAYMENT_LATE_GRACE_SECONDS,
+      reconcileMaxBlocks: config.PAYMENT_RECONCILE_MAX_BLOCKS,
+      reconcileLookbackBlocks: config.PAYMENT_RECONCILE_LOOKBACK_BLOCKS,
+      matchWindowSeconds: config.PAYMENT_MATCH_WINDOW_SECONDS,
+    },
+    ...(input.now && { now: input.now }),
+  });
 }

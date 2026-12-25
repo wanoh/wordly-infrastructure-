@@ -108,6 +108,8 @@ export const EnvSchema = z
     WALLET_PROOF_ADDRESS: Address.optional(),
     /** JSON-RPC endpoint for CHAIN_ID (required with WALLET_PROOF_ADDRESS). */
     CHAIN_RPC_URL: z.url({ protocol: /^https?$/u }).optional(),
+    /** Second JSON-RPC endpoint, used when CHAIN_RPC_URL fails (Backend PRD §10). */
+    CHAIN_RPC_URL_FALLBACK: z.url({ protocol: /^https?$/u }).optional(),
     /** Payments (General PRD §11.1, D-02). Unset treasury → payments answer CHAIN_UNAVAILABLE. */
     TREASURY_ADDRESS: Address.optional(),
     PAYMENT_TOKENS_JSON: paymentTokens.default({}),
@@ -115,6 +117,18 @@ export const EnvSchema = z
     PAYMENT_CONFIRMATIONS: z.coerce.number().int().min(1).max(64).default(3),
     /** How long a quoted order may be paid (General PRD §11.1: 15 minutes). */
     PAYMENT_ORDER_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    /** A submitted hash with no receipt after this long goes to review (Backend PRD §10: 30 min). */
+    PAYMENT_RECEIPT_TIMEOUT_SECONDS: z.coerce.number().int().min(60).default(1800),
+    /** A transfer mined this long after the order's expiry is late → review. */
+    PAYMENT_LATE_GRACE_SECONDS: z.coerce.number().int().min(0).default(60),
+    /** Reconciliation cadence (Backend PRD §10: every 5 minutes). */
+    PAYMENT_RECONCILE_SECONDS: z.coerce.number().int().min(10).default(300),
+    /** Blocks one reconciliation run scans at most (RPC `getLogs` range limits). */
+    PAYMENT_RECONCILE_MAX_BLOCKS: z.coerce.number().int().min(1).max(100_000).default(5000),
+    /** Where the first scan starts, counted back from the head. */
+    PAYMENT_RECONCILE_LOOKBACK_BLOCKS: z.coerce.number().int().min(0).default(20_000),
+    /** A transfer matches an order mined up to this long after its expiry (PRD: 30 min). */
+    PAYMENT_MATCH_WINDOW_SECONDS: z.coerce.number().int().min(0).default(1800),
     /** Orders a player may create per minute. */
     PURCHASES_PER_MINUTE: z.coerce.number().int().min(1).default(10),
     /** MiniPay Add Cash deeplink shown when a balance is too low (docs.minipay.xyz). */

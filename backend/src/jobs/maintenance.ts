@@ -12,6 +12,7 @@ export const MAINTENANCE_JOBS = {
   matchesSweep: 'matches.sweep',
   ledgerInvariant: 'ledger.invariant',
   cosmeticsUnequip: 'cosmetics.unequip_lapsed',
+  paymentsReconcile: 'payments.reconcile',
 } as const;
 
 export interface MaintenanceOptions {
@@ -30,6 +31,9 @@ export interface MaintenanceOptions {
   /** Unequips subscription cosmetics whose pass lapsed (Backend PRD §11); unset = off. */
   unequipLapsed?: () => Promise<number>;
   unequipEveryMs?: number;
+  /** Payment reconciliation (Backend PRD §10); unset when payments are off. */
+  reconcilePayments?: () => Promise<Record<string, number>>;
+  reconcileEveryMs?: number;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -82,6 +86,20 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
     );
   }
 
+  if (options.reconcilePayments === undefined) {
+    // Payments switched off: a scheduler left from an earlier boot would run nothing useful.
+    await queue.removeJobScheduler(MAINTENANCE_JOBS.paymentsReconcile);
+  } else {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.paymentsReconcile,
+      { every: options.reconcileEveryMs ?? 300_000 },
+      {
+        name: MAINTENANCE_JOBS.paymentsReconcile,
+        opts: { removeOnComplete: 100, removeOnFail: 500 },
+      },
+    );
+  }
+
   const worker = new Worker(
     MAINTENANCE_QUEUE,
     async (job: Job) => {
@@ -128,6 +146,11 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
           const removed = (await options.unequipLapsed?.()) ?? 0;
           if (removed > 0) logger.info({ removed }, 'lapsed subscription cosmetics unequipped');
           return { removed };
+        }
+        case MAINTENANCE_JOBS.paymentsReconcile: {
+          const result = (await options.reconcilePayments?.()) ?? {};
+          if (Object.values(result).some((n) => n > 0)) logger.info(result, 'payments reconciled');
+          return result;
         }
         default:
           throw new Error(`unknown maintenance job ${job.name}`);

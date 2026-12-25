@@ -6,7 +6,8 @@ export interface ProofReceipt {
   status: 'success' | 'reverted';
   to: Hex | null;
   blockNumber: bigint;
-  logs: readonly { address: Hex; topics: readonly Hex[]; data: Hex }[];
+  /** `logIndex` is the log's position in its block (payment verification needs it). */
+  logs: readonly { address: Hex; topics: readonly Hex[]; data: Hex; logIndex?: number }[];
 }
 
 export type ProofCheck =

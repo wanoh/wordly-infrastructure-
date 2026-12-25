@@ -8,6 +8,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -143,4 +144,62 @@ export const purchaseEvents = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('purchase_events_order_idx').on(t.orderId, t.createdAt)],
+);
+
+/** One on-chain transfer pays at most one order (Backend PRD §4.5, §10). */
+export const usedPaymentTxs = pgTable(
+  'used_payment_txs',
+  {
+    chainId: integer('chain_id').notNull(),
+    txHash: citext('tx_hash').notNull(),
+    logIndex: integer('log_index').notNull(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: 'restrict' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.txHash, t.logIndex] }),
+    index('used_payment_txs_order_idx').on(t.orderId),
+  ],
+);
+
+/** Last block the reconciliation job has scanned, per chain (Backend PRD §10). */
+export const paymentScanCursors = pgTable('payment_scan_cursors', {
+  chainId: integer('chain_id').primaryKey(),
+  lastBlock: bigint('last_block', { mode: 'bigint' }).notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const DB_UNMATCHED_REASONS = ['no_order', 'ambiguous'] as const;
+export const DB_UNMATCHED_STATUSES = ['open', 'resolved'] as const;
+
+/**
+ * Support's review queue for transfers to the treasury that no order claims (or that fit
+ * several). Money is never lost: support refunds or attaches it.
+ */
+export const unmatchedPayments = pgTable(
+  'unmatched_payments',
+  {
+    id: idColumn(),
+    chainId: integer('chain_id').notNull(),
+    txHash: citext('tx_hash').notNull(),
+    logIndex: integer('log_index').notNull(),
+    tokenAddress: citext('token_address').notNull(),
+    fromAddress: citext('from_address').notNull(),
+    valueUnits: numeric('value_units', { precision: 78, scale: 0, mode: 'bigint' }).notNull(),
+    blockNumber: bigint('block_number', { mode: 'bigint' }).notNull(),
+    blockTime: ts('block_time').notNull(),
+    reason: text('reason', { enum: DB_UNMATCHED_REASONS }).notNull(),
+    candidateOrderIds: jsonb('candidate_order_ids').$type<string[]>().notNull().default([]),
+    status: text('status', { enum: DB_UNMATCHED_STATUSES }).notNull().default('open'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    resolvedAt: ts('resolved_at'),
+  },
+  (t) => [
+    unique('unmatched_payments_transfer_key').on(t.chainId, t.txHash, t.logIndex),
+    index('unmatched_payments_status_idx').on(t.status, t.createdAt),
+    check('unmatched_payments_reason', sql.raw(`reason IN (${sqlList(DB_UNMATCHED_REASONS)})`)),
+    check('unmatched_payments_status', sql.raw(`status IN (${sqlList(DB_UNMATCHED_STATUSES)})`)),
+  ],
 );
