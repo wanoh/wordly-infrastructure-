@@ -288,7 +288,11 @@
       "body": "Race a friend to the same word in a private room.",
       "open": "Rooms"
     },
-    "gemsLink": "{count} gems. Open the shop"
+    "gemsLink": "{count} gems. Open the shop",
+    "renewal": {
+      "title": "Your {plan} pass ends {date}",
+      "renew": "Renew"
+    }
   },
   "rooms": {
     "title": "Rooms",
@@ -527,6 +531,128 @@
       "wrong_wallet": "This order belongs to another wallet.",
       "wallet_unavailable": "Open Wordplay inside MiniPay to pay.",
       "unreachable": "No connection. Your payment is safe; we'll keep trying.",
+      "unknown": "Something went wrong. Try again."
+    },
+    "pass": "{plan} pass · {days} days",
+    "toPlans": "Back to plans",
+    "stagePassFulfilled": "Done! Your {plan} pass is ready.",
+    "stagePassExpired": "This order expired. Start again from Plans."
+  },
+  "plans": {
+    "title": "Plans",
+    "back": "Back home",
+    "loading": "Loading…",
+    "loadError": "We couldn't load the plans.",
+    "retry": "Try again",
+    "period": "{days}-day pass, does not auto-renew",
+    "free": "Free",
+    "comingSoon": "Coming soon",
+    "current": "Current plan",
+    "action": {
+      "buy": "Get {plan}",
+      "renew": "Add {days} days",
+      "upgrade": "Upgrade to {plan}",
+      "downgrade": "Switch to {plan} after this pass",
+      "signIn": "Open Wordplay in MiniPay to buy"
+    },
+    "features": {
+      "practiceLimit": "{n} practice puzzles a day",
+      "practiceUnlimited": "Unlimited practice",
+      "roomsLimit": "Create {n} rooms a day",
+      "roomsUnlimited": "Create unlimited rooms",
+      "stats": {
+        "basic": "Basic statistics",
+        "advanced": "Advanced statistics",
+        "expanded": "Advanced + expanded statistics"
+      },
+      "formats": {
+        "core": "Core game formats",
+        "expanded": "Expanded game formats",
+        "all": "All game formats"
+      },
+      "history": "{days}-day match history",
+      "cosmetics": {
+        "standard": "Standard cosmetics",
+        "plus": "Plus cosmetics collection",
+        "premium": "Premium cosmetics collections"
+      },
+      "customization": {
+        "basic": "Basic room customization",
+        "expanded": "Expanded room customization",
+        "advanced": "Advanced room customization"
+      }
+    },
+    "pass": {
+      "title": "Your pass",
+      "none": "You're on Explorer, the free plan.",
+      "active": "{plan} until {date}",
+      "grace": "{plan} ended {ended}. Your benefits stay until {date}: renew to keep them.",
+      "queuedTitle": "Coming up",
+      "queued": "{plan} · {start} to {end} ({days} days)",
+      "queuedConverted": "{plan} · {start} to {end} ({days} days from your previous pass)",
+      "noAutoRenew": "Passes never renew by themselves: you only pay when you choose to.",
+      "remindersOn": "We'll remind you here shortly before your pass ends.",
+      "remindersOff": "Renewal reminders are off.",
+      "stopReminders": "Stop reminders",
+      "stopping": "Stopping…",
+      "stopped": "Reminders stopped. Your pass keeps running until it ends.",
+      "refundLink": "Ask for a refund",
+      "refund": {
+        "requested": "Refund requested on {date}. Support will contact you.",
+        "approved": "Your refund was approved and is being paid back.",
+        "executed": "Your refund was paid back.",
+        "rejected": "Your refund request was declined. Contact support for details."
+      }
+    },
+    "banner": {
+      "title": "Your {plan} pass ends {date}",
+      "body": "Renew now to keep your benefits. Passes don't renew by themselves.",
+      "renew": "Renew",
+      "stop": "Stop reminders"
+    },
+    "sheet": {
+      "close": "Close",
+      "title": "{plan} pass",
+      "payWith": "Pay with",
+      "balance": "You have {amount}",
+      "notEnough": "not enough",
+      "balancesUnavailable": "We couldn't read your balances. You can still choose a token.",
+      "networkFee": "MiniPay adds a small network fee, paid in the same stablecoin.",
+      "addCashHint": "You don't have enough in any accepted stablecoin.",
+      "addCash": "Add cash in MiniPay",
+      "unavailable": "Payments aren't available right now.",
+      "review": "Review",
+      "preparing": "Preparing…",
+      "previewTitle": "What you'll get",
+      "effect": {
+        "new": "Starts now and runs until {end}.",
+        "stack": "Adds {days} days after your current pass: runs from {start} to {end}.",
+        "upgrade": "Starts now. Your remaining time becomes {converted} {plan} days, then your {days} new days: until {end}.",
+        "upgradeNothing": "Starts now and runs until {end}. There is no remaining time to carry over.",
+        "downgrade": "Starts when your current pass ends: from {start} to {end}."
+      },
+      "previewNote": "Dates are confirmed when your payment arrives.",
+      "pay": "Continue to pay {amount} {symbol}",
+      "price": "Price"
+    },
+    "refundSheet": {
+      "title": "Ask for a refund",
+      "body": "Tell us why. Support reviews every request; your pass keeps running until it's decided.",
+      "reason": "Reason",
+      "submit": "Send request",
+      "sending": "Sending…",
+      "sent": "Request sent. Support will contact you.",
+      "close": "Close"
+    },
+    "problems": {
+      "unreachable": "No connection. Try again.",
+      "rate_limited": "Too many tries. Wait a minute and try again.",
+      "chain_unavailable": "Payments are unavailable right now. Try again later.",
+      "maintenance": "Wordplay is being updated. Try again in a few minutes.",
+      "queue_full": "You already have the most passes waiting to start.",
+      "not_on_sale": "This pass isn't on sale right now.",
+      "refund_open": "You already have a refund request in progress.",
+      "no_pass": "There's no paid pass to refund.",
       "unknown": "Something went wrong. Try again."
     }
   }

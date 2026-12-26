@@ -19,8 +19,20 @@ import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import type { LedgerService } from '../economy/ledger.service.ts';
 
-/** Who acts: an admin user id (the admin identity and role checks arrive with M9). */
-export interface RefundActor {
+/**
+ * Who acts: an admin user id (the admin identity and role checks arrive with M9), or the
+ * player asking for their own order (`POST /subscriptions/me/refund-request`).
+ */
+export type RefundActor = { adminId: string } | { playerId: string };
+
+/** Stored in `requested_by` / audit: admins by id, players as `player:<id>`. */
+const actorOf = (a: RefundActor) =>
+  'adminId' in a
+    ? { type: 'admin' as const, id: a.adminId, label: a.adminId }
+    : { type: 'player' as const, id: a.playerId, label: `player:${a.playerId}` };
+
+/** Approvals, executions and rejections are finance's (admin) only. */
+export interface AdminActor {
   adminId: string;
 }
 
@@ -33,7 +45,9 @@ const REFUNDABLE_ORDER_STATUSES = ['fulfilled', 'review'] as const;
 /**
  * Refund flow, backend side (Backend PRD §10, D-11, L7):
  *
- * 1. `request` (support or finance): the order must have been paid (fulfilled, or in review).
+ * 1. `request` (support or finance, or the player for their own order): the order must have
+ *    been paid (fulfilled, or in review). Pass orders can be requested, but approving one
+ *    waits for a pass refund policy (D-11: what happens to the pass and its days).
  * 2. `approve` (finance, never the requester): posts a `refund_reversal` of the pack's gems
  *    from the purchased bucket. If they were spent the ledger refuses (`INSUFFICIENT_GEMS`)
  *    and finance decides: reject, or approve a smaller `gems` amount.
@@ -58,9 +72,9 @@ export class RefundService {
     try {
       return await this.#db.transaction(async (tx) => {
         const order = await this.#lockOrder(tx, input.orderId);
-        if (order.kind !== 'gem_pack') {
-          // Subscription refunds come with M6 (`POST /subscriptions/me/refund-request`).
-          throw new AppError('CONFLICT', 'Only gem pack orders can be refunded for now');
+        const who = actorOf(actor);
+        if (who.type === 'player' && order.playerId !== who.id) {
+          throw new AppError('NOT_FOUND', 'Order not found');
         }
         if (!(REFUNDABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
           throw new AppError('CONFLICT', 'Only paid orders can be refunded', {
@@ -73,7 +87,7 @@ export class RefundService {
           .values({
             orderId: order.id,
             reason: input.reason,
-            requestedBy: actor.adminId,
+            requestedBy: who.label,
             createdAt: now,
             updatedAt: now,
           })
@@ -95,7 +109,7 @@ export class RefundService {
   async approve(
     refundId: string,
     input: ApproveRefundInput,
-    actor: RefundActor,
+    actor: AdminActor,
   ): Promise<RefundRecordView> {
     return this.#db.transaction(async (tx) => {
       const refund = await this.#lockRefund(tx, refundId, 'requested');
@@ -103,6 +117,12 @@ export class RefundService {
         throw new AppError('FORBIDDEN', 'A refund is approved by someone other than who asked');
       }
       const order = await this.#lockOrder(tx, refund.orderId);
+      if (order.kind !== 'gem_pack') {
+        // Open (D-11): whether a pass ends, keeps its days or is pro-rated on refund.
+        throw new AppError('CONFLICT', 'Pass refunds wait for a refund policy', {
+          details: { reason: 'policy_pending' },
+        });
+      }
       const credit = await this.#creditOf(tx, order);
       const credited = credit?.total ?? 0n;
       const gems = input.gems === undefined ? credited : BigInt(input.gems);
@@ -155,7 +175,7 @@ export class RefundService {
     });
   }
 
-  async reject(refundId: string, note: string, actor: RefundActor): Promise<RefundRecordView> {
+  async reject(refundId: string, note: string, actor: AdminActor): Promise<RefundRecordView> {
     return this.#db.transaction(async (tx) => {
       const refund = await this.#lockRefund(tx, refundId, 'requested');
       const now = this.#now();
@@ -180,7 +200,7 @@ export class RefundService {
   async recordExecution(
     refundId: string,
     input: RecordRefundExecutionInput,
-    actor: RefundActor,
+    actor: AdminActor,
   ): Promise<RefundRecordView> {
     try {
       return await this.#db.transaction(async (tx) => {
@@ -301,9 +321,10 @@ export class RefundService {
       data: { refundId: row.id, ...data },
       createdAt: now,
     });
+    const who = actorOf(actor);
     await tx.insert(auditLogs).values({
-      actorType: 'admin',
-      actorId: actor.adminId,
+      actorType: who.type,
+      actorId: who.id,
       action,
       targetType: 'refund',
       targetId: row.id,

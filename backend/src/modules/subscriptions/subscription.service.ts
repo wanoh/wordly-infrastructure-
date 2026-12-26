@@ -4,11 +4,13 @@ import {
   type PlanVersionView,
   type QueuedPeriodView,
   type SubscriptionPreview,
+  type SubscriptionRefundView,
 } from '@wordplay/schemas';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import type { purchaseOrders } from '../../db/schema/index.ts';
 import {
   planFeatures,
+  purchaseOrders,
+  refundRecords,
   planVersions,
   subscriptionEvents,
   subscriptionPeriods,
@@ -327,7 +329,70 @@ export class SubscriptionService {
       queuedPeriods,
       remindersEnabled: flags?.on ?? true,
       renewalReminder,
+      refundRequest: await this.#latestRefund(playerId),
     };
+  }
+
+  /**
+   * `POST /v1/subscriptions/me/cancel` (Backend PRD §5.7): "Stop reminders". Passes are
+   * prepaid and never auto-renew, so this only turns renewal reminders off on every open
+   * pass; they keep running to their end (General PRD §12). Repeating it changes nothing.
+   */
+  async stopReminders(playerId: string): Promise<MySubscriptionView> {
+    await this.#db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscriptions:${playerId}`}))`);
+      const now = this.#now();
+      const stopped = await tx
+        .update(subscriptions)
+        .set({ remindersEnabled: false, updatedAt: now })
+        .where(
+          and(
+            eq(subscriptions.playerId, playerId),
+            inArray(subscriptions.status, [...OPEN_STATUSES]),
+            eq(subscriptions.remindersEnabled, true),
+          ),
+        )
+        .returning({ id: subscriptions.id });
+      for (const { id } of stopped) await this.#event(tx, id, 'reminders_stopped', {}, now);
+    });
+    return this.me(playerId);
+  }
+
+  /**
+   * The order a player's refund request is for: their latest paid pass order (fulfilled, or
+   * held in review), or null when they never paid for one.
+   */
+  async refundableOrder(playerId: string): Promise<string | null> {
+    const [order] = await this.#db
+      .select({ id: purchaseOrders.id })
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.playerId, playerId),
+          eq(purchaseOrders.kind, 'subscription'),
+          inArray(purchaseOrders.status, ['fulfilled', 'review']),
+        ),
+      )
+      .orderBy(desc(purchaseOrders.createdAt))
+      .limit(1);
+    return order?.id ?? null;
+  }
+
+  async #latestRefund(playerId: string): Promise<SubscriptionRefundView | null> {
+    const [r] = await this.#db
+      .select({
+        orderId: refundRecords.orderId,
+        status: refundRecords.status,
+        createdAt: refundRecords.createdAt,
+      })
+      .from(refundRecords)
+      .innerJoin(purchaseOrders, eq(purchaseOrders.id, refundRecords.orderId))
+      .where(and(eq(purchaseOrders.playerId, playerId), eq(purchaseOrders.kind, 'subscription')))
+      .orderBy(desc(refundRecords.createdAt))
+      .limit(1);
+    return r
+      ? { orderId: r.orderId, status: r.status, requestedAt: r.createdAt.toISOString() }
+      : null;
   }
 
   async #rows(db: Db, playerId: string): Promise<PassRow[]> {

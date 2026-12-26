@@ -23,6 +23,7 @@ import {
   type MatchOutbound,
   type MatchTimers,
 } from './modules/matches/match.service.ts';
+import { RefundService } from './modules/payments/refund.service.ts';
 import { MatchHistoryService } from './modules/matches/match-history.ts';
 import { matchesRouter } from './modules/matches/matches.routes.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
@@ -344,6 +345,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         sessions,
         subscriptions,
         purchases,
+        refunds: new RefundService({ db, ledger, ...clock }),
         limiter,
         limits: { purchasesPerMinute: config.PURCHASES_PER_MINUTE },
       }),
