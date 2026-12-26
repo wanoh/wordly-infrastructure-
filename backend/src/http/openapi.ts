@@ -922,7 +922,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     path: '/v1/subscriptions/plans',
     tags: ['subscriptions'],
     summary: 'Current version of every plan, with features and price (public)',
-    description: 'purchasable is false for Explorer and for versions without a price yet (D-04).',
+    description: 'purchasable is false for Explorer and for versions without a price.',
     responses: {
       200: {
         description: 'Plans by rank',

@@ -29,7 +29,7 @@ import {
   usageCounters,
   words,
 } from '../../src/db/schema/index.ts';
-import { PLAN_SEEDS, seedPlans } from '../../src/db/seeds/plans.ts';
+import { latestSeedVersion, PLAN_SEEDS, seedPlans } from '../../src/db/seeds/plans.ts';
 import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
@@ -69,10 +69,10 @@ const app = createApiApp({
 });
 
 const featuresOf = (plan: PlanId): Features => {
-  const explorer = PLAN_SEEDS.find((p) => p.id === 'explorer')?.version.features;
-  const own = PLAN_SEEDS.find((p) => p.id === plan)?.version.features;
+  const explorer = PLAN_SEEDS.find((p) => p.id === 'explorer');
+  const own = PLAN_SEEDS.find((p) => p.id === plan);
   if (explorer === undefined || own === undefined) throw new Error(`no ${plan} seed`);
-  return { ...explorer, ...own };
+  return { ...latestSeedVersion(explorer).features, ...latestSeedVersion(own).features };
 };
 
 /** 3-letter words are used by no other test file, so this file owns the en:3 word set. */
