@@ -56,6 +56,8 @@ import {
   SessionView,
   Uuid,
   MySubscriptionView,
+  SubscriptionRefundRequest,
+  SubscriptionRefundView,
   SubscriptionCheckoutRequest,
   SubscriptionCheckoutResponse,
   SubscriptionPlansResponse,
@@ -929,6 +931,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     },
   });
 
+  const mySubscription = MySubscriptionView.meta({ id: 'MySubscriptionView' });
   registry.registerPath({
     method: 'get',
     path: '/v1/subscriptions/me',
@@ -938,7 +941,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     responses: {
       200: {
         description: 'My pass',
-        content: json(MySubscriptionView.meta({ id: 'MySubscriptionView' })),
+        content: json(mySubscription),
       },
       401: unauthenticated,
     },
@@ -980,6 +983,51 @@ export function buildOpenApiDocument(): OpenApiDocument {
       409: errorResponse('CONFLICT (queue_full), IDEMPOTENCY_CONFLICT'),
       429: errorResponse('RATE_LIMITED'),
       503: errorResponse('CHAIN_UNAVAILABLE (payments unavailable; try again later)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/subscriptions/me/cancel',
+    tags: ['subscriptions'],
+    summary: 'Stop renewal reminders',
+    description:
+      'Passes are prepaid and never auto-renew: this only turns the in-app reminders off on every open pass, which keep running to their end. Repeating it changes nothing.',
+    ...authed,
+    parameters: [csrfHeader],
+    responses: {
+      200: { description: 'My pass, reminders off', content: json(mySubscription) },
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/subscriptions/me/refund-request',
+    tags: ['subscriptions'],
+    summary: 'Ask for a refund of my latest paid pass',
+    description:
+      'Records a refund request for support and finance to review (Backend PRD §10). It does not end the pass; the pass refund policy is open (D-11).',
+    ...authed,
+    parameters: [csrfHeader],
+    request: {
+      body: {
+        required: true,
+        content: json(SubscriptionRefundRequest.meta({ id: 'SubscriptionRefundRequest' })),
+      },
+    },
+    responses: {
+      201: {
+        description: 'Request recorded',
+        content: json(SubscriptionRefundView.meta({ id: 'SubscriptionRefundView' })),
+      },
+      400: errorResponse('VALIDATION_FAILED'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
+      404: errorResponse('NOT_FOUND (no paid pass)'),
+      409: errorResponse('CONFLICT (a refund is already in progress for that order)'),
+      429: errorResponse('RATE_LIMITED'),
     },
   });
 

@@ -8,6 +8,8 @@ import {
   SubscriptionCheckoutRequest,
   SubscriptionCheckoutResponse,
   SubscriptionPlansResponse,
+  SubscriptionRefundRequest,
+  SubscriptionRefundView,
   SubmitPurchaseRequest,
   BuyCosmeticResponse,
   EquipRequest,
@@ -451,6 +453,19 @@ export const ENDPOINTS = {
     auth: true,
     idempotent: true,
     retrySafe: true,
+  }),
+  stopReminders: endpoint({
+    method: 'POST',
+    path: '/v1/subscriptions/me/cancel',
+    response: MySubscriptionView,
+    auth: true,
+  }),
+  requestPassRefund: endpoint({
+    method: 'POST',
+    path: '/v1/subscriptions/me/refund-request',
+    body: SubscriptionRefundRequest,
+    response: SubscriptionRefundView,
+    auth: true,
   }),
   getEntitlements: endpoint({
     method: 'GET',

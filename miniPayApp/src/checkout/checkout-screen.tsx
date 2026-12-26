@@ -13,6 +13,7 @@ import { WalletFailure } from '../auth/flow';
 import { useAuthState } from '../auth/store';
 import { queryClient } from '../data/query';
 import { refreshAfterPurchase, shopKeys } from '../data/shop';
+import { refreshPass, usePlans } from '../data/subscriptions';
 import { segmentAt } from '../lib/path-segment';
 import { paymentWallet } from '../wallet/runtime';
 import {
@@ -77,6 +78,7 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
   // again from here (the money may be out); support resolves it from the hash.
   const [hashRefused, setHashRefused] = useState(false);
 
+  const plans = usePlans();
   const order = useQuery({
     queryKey: shopKeys.order(orderId),
     queryFn: () => api().getPurchase({ params: { orderId } }),
@@ -90,6 +92,7 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
     },
   });
   const status = order.data?.status;
+  const isPass = order.data?.plan !== undefined;
   const stage = status === undefined ? null : checkoutStage(status, step, localHash);
   const waiting = stage === 'submitted' || stage === 'confirming' || stage === 'broadcasting';
 
@@ -132,8 +135,11 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
     const storage = session();
     if (storage) endAttempt(storage, orderId);
     dropPending(orderId);
-    if (status === 'fulfilled') refreshAfterPurchase();
-  }, [status, orderId]);
+    if (status === 'fulfilled') {
+      refreshAfterPurchase();
+      if (isPass) refreshPass();
+    }
+  }, [status, orderId, isPass]);
 
   const pay = useCallback(
     async (current: PurchaseOrderView) => {
@@ -239,6 +245,20 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
 
   const o = order.data;
   const shownStage = stage ?? 'ready';
+  // Pass orders (M6-4) come from /plans; gem packs from the shop.
+  const pass = o.plan;
+  const passName = pass
+    ? (plans.data?.plans.find((p) => p.planId === pass.planId)?.name ?? pass.planId)
+    : '';
+  const back = pass
+    ? { href: '/plans' as const, label: labels.toPlans }
+    : { href: '/shop' as const, label: labels.toShop };
+  const stageText =
+    pass && shownStage === 'fulfilled'
+      ? fill(labels.stagePassFulfilled, { plan: passName })
+      : pass && shownStage === 'expired'
+        ? labels.stagePassExpired
+        : fill(labels.stage[shownStage], { gems: o.gems ?? '' });
   const amount = formatTokenAmount(BigInt(o.amountUnits), o.token.decimals);
   const hash = o.txHash ?? localHash;
   const explorer = hash === null ? null : explorerTxUrl(EXPLORER_TX_URL, hash);
@@ -251,9 +271,9 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
     <div className="flex flex-col gap-4 pb-4">
       <header className="flex items-center gap-2">
         <Link
-          href="/shop"
+          href={back.href}
           className={buttonClasses({ variant: 'ghost', className: 'px-2' })}
-          aria-label={labels.back}
+          aria-label={back.label}
         >
           <span aria-hidden="true">←</span>
         </Link>
@@ -263,6 +283,11 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
       <section className="flex flex-col gap-2 rounded-card bg-surface p-5 shadow-sm">
         {o.gems !== undefined && (
           <p className="text-lg font-semibold">{fill(labels.gems, { gems: o.gems })}</p>
+        )}
+        {pass && (
+          <p className="text-lg font-semibold">
+            {fill(labels.pass, { plan: passName, days: pass.periodDays })}
+          </p>
         )}
         <p className="flex justify-between">
           <span className="text-ink-muted">{labels.price}</span>
@@ -278,7 +303,7 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
       </section>
 
       <p role="status" aria-live="polite" data-testid="checkout-stage" data-stage={shownStage}>
-        {fill(labels.stage[shownStage], { gems: o.gems ?? '' })}
+        {stageText}
       </p>
 
       {problem !== null && (
@@ -333,10 +358,10 @@ function Checkout({ orderId, labels }: { orderId: string; labels: CheckoutLabels
       {(isTerminal(o.status) || gaveUp) && (
         <div className="flex gap-2">
           <Link
-            href="/shop"
+            href={back.href}
             className={buttonClasses({ variant: 'secondary', className: 'min-h-touch flex-1' })}
           >
-            {labels.toShop}
+            {back.label}
           </Link>
           <Link
             href="/home"

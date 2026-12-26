@@ -6,17 +6,20 @@ import {
   MySubscriptionView,
   SubscriptionCheckoutResponse,
   SubscriptionPlansResponse,
+  SubscriptionRefundView,
 } from '@wordplay/schemas';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createApiServer } from '../../src/api.ts';
 import { loadConfig } from '../../src/config/env.ts';
 import {
+  auditLogs,
   planVersions,
   players,
   purchaseOrders,
+  refundRecords,
   subscriptionEvents,
   subscriptionPeriods,
   subscriptions,
@@ -25,7 +28,9 @@ import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import type { TokenReader } from '../../src/infra/chain.ts';
 import { createDatabase } from '../../src/infra/db.ts';
 import { createRedis } from '../../src/infra/redis.ts';
+import { LedgerService } from '../../src/modules/economy/ledger.service.ts';
 import { WordSets } from '../../src/modules/games/word-sets.ts';
+import { RefundService } from '../../src/modules/payments/refund.service.ts';
 import { EntitlementsService } from '../../src/modules/subscriptions/entitlements.service.ts';
 import { DAY_MS } from '../../src/modules/subscriptions/period-plan.ts';
 import { SubscriptionService } from '../../src/modules/subscriptions/subscription.service.ts';
@@ -239,17 +244,31 @@ const later = (d: number) => {
 
 describe('GET /v1/subscriptions/plans', () => {
   it('lists the current version of each plan with price and features', async () => {
+    // The module's clock may predate the versions beforeAll published (slow machines).
+    clock = new Date();
     const res = await request(api.app).get('/v1/subscriptions/plans');
     expect(res.status).toBe(200);
     const { plans } = SubscriptionPlansResponse.parse(res.body);
     expect(plans.map((x) => x.planId)).toEqual(['explorer', 'plus', 'champion']);
     expect(plans[0]).toMatchObject({ purchasable: false, priceMinor: null });
+    // Other files publish Plus versions too (shared database): the newest one is current.
+    const [newest] = await db
+      .select()
+      .from(planVersions)
+      .where(
+        and(
+          eq(planVersions.planId, 'plus'),
+          sql`${planVersions.activeFrom} <= ${clock}`,
+          sql`(${planVersions.activeTo} is null or ${planVersions.activeTo} > ${clock})`,
+        ),
+      )
+      .orderBy(desc(planVersions.activeFrom))
+      .limit(1);
     expect(plans[1]).toMatchObject({
-      planVersionId: v.plus,
-      priceMinor: 300,
-      currency: 'USD',
-      periodDays: 30,
-      purchasable: true,
+      planVersionId: newest?.id,
+      priceMinor: newest?.priceMinor === null ? null : Number(newest?.priceMinor),
+      periodDays: newest?.periodDays,
+      purchasable: newest?.priceMinor !== null,
     });
     expect(plans[2]?.features['cosmetics.collections']).toContain('premium');
   });
@@ -431,5 +450,125 @@ describe('applyPaidPeriod', () => {
     for (const o of orders) outcomes.push(await apply(o));
     expect(outcomes.slice(0, 4).every((o) => o.applied)).toBe(true);
     expect(outcomes[4]).toEqual({ applied: false, reason: 'queue_full' });
+  });
+});
+
+const postMe = (p: Player, path: string, body: object = {}) =>
+  request(api.app)
+    .post(`/v1/subscriptions/me/${path}`)
+    .set('Origin', ORIGIN)
+    .set('Cookie', p.cookie)
+    .set('X-CSRF-Token', p.csrf)
+    .send(body);
+
+describe('POST /v1/subscriptions/me/cancel (stop reminders)', () => {
+  it('turns reminders off on every open pass, keeps the pass, and repeats harmlessly', async () => {
+    clock = new Date();
+    const p = await newPlayer();
+    await apply(await paidOrder(p, v.champion));
+    await apply(await paidOrder(p, v.plus)); // queued downgrade: two open rows
+    expect((await service.me(p.id)).remindersEnabled).toBe(true);
+
+    const res = await postMe(p, 'cancel');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    const view = MySubscriptionView.parse(res.body);
+    expect(view).toMatchObject({ plan: 'champion', status: 'active', remindersEnabled: false });
+    const rows = await rowsOf(p.id);
+    expect(rows.map((r) => [r.status, r.remindersEnabled])).toEqual([
+      ['active', false],
+      ['pending', false],
+    ]);
+    expect(await planNow(p.id)).toBe('champion');
+
+    expect((await postMe(p, 'cancel')).status).toBe(200);
+    const mine = await db
+      .select({ id: subscriptionEvents.id })
+      .from(subscriptionEvents)
+      .innerJoin(subscriptions, eq(subscriptions.id, subscriptionEvents.subscriptionId))
+      .where(
+        and(eq(subscriptions.playerId, p.id), eq(subscriptionEvents.type, 'reminders_stopped')),
+      );
+    expect(mine).toHaveLength(2); // once per row, not again on the repeat
+  });
+
+  it('needs a session and CSRF', async () => {
+    const anonymous = await request(api.app)
+      .post('/v1/subscriptions/me/cancel')
+      .set('Origin', ORIGIN);
+    expect(anonymous.status).toBe(401);
+    const p = await newPlayer();
+    const noCsrf = await request(api.app)
+      .post('/v1/subscriptions/me/cancel')
+      .set('Origin', ORIGIN)
+      .set('Cookie', p.cookie);
+    expect(noCsrf.status).toBe(403);
+  });
+});
+
+describe('POST /v1/subscriptions/me/refund-request', () => {
+  it('records a request for the latest paid pass, once, and shows it on /me', async () => {
+    clock = new Date();
+    const p = await newPlayer();
+    expect((await postMe(p, 'refund-request', { reason: 'Bought by mistake' })).status).toBe(404);
+
+    const order = await paidOrder(p, v.plus);
+    await apply(order);
+    await db
+      .update(purchaseOrders)
+      .set({ status: 'fulfilled' })
+      .where(eq(purchaseOrders.id, order.id));
+
+    expect((await postMe(p, 'refund-request', { reason: 'x' })).status).toBe(400);
+    const res = await postMe(p, 'refund-request', { reason: 'Bought by mistake' });
+    expect(res.status).toBe(201);
+    expect(SubscriptionRefundView.parse(res.body)).toMatchObject({
+      orderId: order.id,
+      status: 'requested',
+    });
+    const again = await postMe(p, 'refund-request', { reason: 'Bought by mistake' });
+    expect(again.status).toBe(409);
+
+    const me = await service.me(p.id);
+    expect(me.refundRequest).toMatchObject({ orderId: order.id, status: 'requested' });
+    // Only a request: the pass keeps running until finance decides.
+    expect(me).toMatchObject({ plan: 'plus', status: 'active' });
+
+    const [refund] = await db
+      .select()
+      .from(refundRecords)
+      .where(eq(refundRecords.orderId, order.id));
+    expect(refund?.requestedBy).toBe(`player:${p.id}`);
+    const [audit] = await db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.targetId, refund?.id ?? ''), eq(auditLogs.action, 'refund.requested')),
+      );
+    expect(audit).toMatchObject({ actorType: 'player', actorId: p.id });
+
+    // Approving a pass refund waits for the policy (D-11).
+    const refunds = new RefundService({ db, ledger: new LedgerService(db) });
+    await expect(
+      refunds.approve(refund?.id ?? '', {}, { adminId: 'finance-1' }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'policy_pending' },
+    });
+  });
+
+  it("never touches another player's order", async () => {
+    clock = new Date();
+    const owner = await newPlayer();
+    const order = await paidOrder(owner, v.plus);
+    await db
+      .update(purchaseOrders)
+      .set({ status: 'fulfilled' })
+      .where(eq(purchaseOrders.id, order.id));
+    const refunds = new RefundService({ db, ledger: new LedgerService(db) });
+    const other = await newPlayer();
+    await expect(
+      refunds.request({ orderId: order.id, reason: 'not mine' }, { playerId: other.id }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

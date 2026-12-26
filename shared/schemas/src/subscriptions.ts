@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Features, PlanId } from './features.js';
-import { PurchaseOrderView, TokenSymbol } from './payments.js';
+import { PurchaseOrderView, RefundStatus, TokenSymbol } from './payments.js';
 import { IsoDateTime, Uuid } from './primitives.js';
 
 /**
@@ -90,6 +90,23 @@ export const QueuedPeriodView = z.object({
 export type QueuedPeriodView = z.output<typeof QueuedPeriodView>;
 
 /**
+ * The player's latest refund request for a pass order. Support and finance review it; what
+ * an approved pass refund does is not decided yet (D-11), so it stays `requested` until then.
+ */
+export const SubscriptionRefundView = z.object({
+  orderId: Uuid,
+  status: RefundStatus,
+  requestedAt: IsoDateTime,
+});
+export type SubscriptionRefundView = z.output<typeof SubscriptionRefundView>;
+
+/** `POST /v1/subscriptions/me/refund-request`: for the player's latest paid pass order. */
+export const SubscriptionRefundRequest = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+export type SubscriptionRefundRequest = z.output<typeof SubscriptionRefundRequest>;
+
+/**
  * `GET /v1/subscriptions/me` (Backend PRD §5.7). `plan` is the plan in force now (Explorer
  * when no pass); the dates are those of the live pass, null without one.
  */
@@ -108,5 +125,6 @@ export const MySubscriptionView = z.object({
   renewalReminder: z
     .object({ planId: PlanId, periodEnd: IsoDateTime, graceUntil: IsoDateTime.nullable() })
     .nullable(),
+  refundRequest: SubscriptionRefundView.nullable(),
 });
 export type MySubscriptionView = z.output<typeof MySubscriptionView>;

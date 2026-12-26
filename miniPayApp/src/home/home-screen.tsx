@@ -18,6 +18,7 @@ import {
 import { useProfile } from '../data/profile';
 import { queryClient } from '../data/query';
 import { useGemBalance } from '../data/shop';
+import { useMySubscription } from '../data/subscriptions';
 import { pickGame, pickLanguage } from '../game/use-game';
 import { pickMatchGame } from '../rooms/match-game';
 import { dailyCard, practiceCard, recentLine } from './model';
@@ -111,11 +112,34 @@ export function HomeScreen({ labels, locale }: { labels: HomeLabels; locale: str
       </header>
 
       <Wallet labels={labels} />
+      <RenewalReminder labels={labels} locale={locale} />
       <DailyCard labels={labels} games={list} language={language} failed={games.isError} />
       <PracticeCard labels={labels} games={list} />
       <RoomsCard labels={labels} games={list} />
       <RecentResults labels={labels} locale={locale} />
     </div>
+  );
+}
+
+/** In-app renewal reminder (General PRD §12): set by the server, shown until renewed. */
+function RenewalReminder({ labels, locale }: { labels: HomeLabels; locale: string }) {
+  const mine = useMySubscription();
+  const reminder = mine.data?.renewalReminder;
+  if (!reminder) return null;
+  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(
+    new Date(reminder.periodEnd),
+  );
+  return (
+    <Link
+      href="/plans"
+      data-testid="home-renewal"
+      className="flex min-h-touch items-center justify-between gap-3 rounded-card border-2 border-brand bg-surface px-4 py-3"
+    >
+      <span className="font-medium">
+        {fill(labels.renewal.title, { plan: labels.plan[reminder.planId], date })}
+      </span>
+      <span className="font-semibold text-brand">{labels.renewal.renew}</span>
+    </Link>
   );
 }
 

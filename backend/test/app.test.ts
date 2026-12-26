@@ -246,6 +246,8 @@ describe('openapi', () => {
       '/v1/subscriptions/plans',
       '/v1/subscriptions/me',
       '/v1/subscriptions/checkout',
+      '/v1/subscriptions/me/cancel',
+      '/v1/subscriptions/me/refund-request',
     ]);
   });
 

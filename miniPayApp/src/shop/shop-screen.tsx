@@ -11,7 +11,6 @@ import {
 import {
   Button,
   buttonClasses,
-  cx,
   fill,
   formatPriceMinor,
   Sheet,
@@ -24,8 +23,9 @@ import { useEffect, useRef, useState } from 'react';
 import type messages from '../../messages/en.json';
 import { api } from '../api/client';
 import { useAuthState } from '../auth/store';
-import { canAfford, formatTokenAmount, pickToken } from '../checkout/model';
+import { formatTokenAmount, pickToken } from '../checkout/model';
 import { attemptKey, linkAttempt, requestAutopay } from '../checkout/storage';
+import { TokenChoice } from '../checkout/token-choice';
 import { flushPendingSubmits } from '../checkout/submit';
 import { queryClient } from '../data/query';
 import {
@@ -299,48 +299,15 @@ function PaySheet({
         )}
 
         {payable && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">{t.payWith}</legend>
-            {tokens.map((tk) => {
-              const units = quoteAmountUnits(product.priceMinor, tk.decimals);
-              const enough = canAfford(tk, balances.data, product.priceMinor);
-              const held = balances.data?.[tk.symbol];
-              return (
-                <label
-                  key={tk.symbol}
-                  className={cx(
-                    'flex min-h-touch cursor-pointer items-center gap-3 rounded-card border px-3 py-2',
-                    token?.symbol === tk.symbol ? 'border-brand' : 'border-line',
-                    balances.isSuccess && !enough && 'opacity-60',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="token"
-                    value={tk.symbol}
-                    checked={token?.symbol === tk.symbol}
-                    disabled={balances.isSuccess && !enough}
-                    onChange={() => {
-                      setChoice(tk.symbol);
-                    }}
-                    className="size-5"
-                  />
-                  <span className="flex flex-1 flex-col">
-                    <span className="font-medium">
-                      {formatTokenAmount(units, tk.decimals)} {tk.symbol}
-                    </span>
-                    {held !== undefined && (
-                      <span className="text-sm text-ink-muted">
-                        {fill(t.balance, { amount: formatTokenAmount(held, tk.decimals) })}
-                        {!enough && ` · ${t.notEnough}`}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-            {balances.isError && <p className="text-sm text-ink-muted">{t.balancesUnavailable}</p>}
-          </fieldset>
+          <TokenChoice
+            labels={t}
+            tokens={tokens}
+            priceMinor={product.priceMinor}
+            balances={balances.data}
+            balancesFailed={balances.isError}
+            selected={token?.symbol}
+            onSelect={setChoice}
+          />
         )}
 
         {payable && <p className="text-sm text-ink-muted">{t.networkFee}</p>}

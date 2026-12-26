@@ -3,15 +3,19 @@ import {
   SubscriptionCheckoutRequest,
   SubscriptionCheckoutResponse,
   SubscriptionPlansResponse,
+  SubscriptionRefundRequest,
+  SubscriptionRefundView,
 } from '@wordplay/schemas';
 import { Router } from 'express';
 import { authOf, requireAuth } from '../../http/auth.ts';
 import { idempotencyKeyOf, idempotent } from '../../http/idempotency.ts';
 import { rateLimit, type RateLimiter } from '../../http/rate-limit.ts';
+import { AppError } from '../../http/errors.ts';
 import { sendJson } from '../../http/respond.ts';
 import type { Database } from '../../infra/db.ts';
 import type { SessionAuthenticator } from '../identity/session.service.ts';
 import type { PurchaseService } from '../payments/purchase.service.ts';
+import type { RefundService } from '../payments/refund.service.ts';
 import type { SubscriptionService } from './subscription.service.ts';
 
 export interface SubscriptionRouterOptions {
@@ -19,11 +23,15 @@ export interface SubscriptionRouterOptions {
   sessions: SessionAuthenticator;
   subscriptions: SubscriptionService;
   purchases: PurchaseService;
+  refunds: Pick<RefundService, 'request'>;
   limiter: RateLimiter;
   limits: { purchasesPerMinute: number };
 }
 
-/** Backend PRD §5.7: plans, my pass, and pass checkout. Mounted under `/v1`. */
+/**
+ * Backend PRD §5.7: plans, my pass, pass checkout, stop reminders and refund requests.
+ * Mounted under `/v1`.
+ */
 export function subscriptionRouter(options: SubscriptionRouterOptions): Router {
   const { db, subscriptions, purchases } = options;
   const router = Router();
@@ -83,6 +91,27 @@ export function subscriptionRouter(options: SubscriptionRouterOptions): Router {
       },
     );
     sendJson(res, SubscriptionCheckoutResponse, outcome.body, outcome.status);
+  });
+
+  router.post('/subscriptions/me/cancel', auth, async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    sendJson(res, MySubscriptionView, await subscriptions.stopReminders(authOf(req).playerId));
+  });
+
+  router.post('/subscriptions/me/refund-request', auth, limit, async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const { reason } = SubscriptionRefundRequest.parse(req.body);
+    const playerId = authOf(req).playerId;
+    const orderId = await subscriptions.refundableOrder(playerId);
+    if (orderId === null) throw new AppError('NOT_FOUND', 'No paid pass to refund');
+    // A second request while one is open answers 409 CONFLICT (one refund per order).
+    const refund = await options.refunds.request({ orderId, reason }, { playerId });
+    sendJson(
+      res,
+      SubscriptionRefundView,
+      { orderId: refund.orderId, status: refund.status, requestedAt: refund.createdAt },
+      201,
+    );
   });
 
   return router;
