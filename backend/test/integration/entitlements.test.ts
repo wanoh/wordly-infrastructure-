@@ -21,7 +21,12 @@ import {
   usageCounters,
 } from '../../src/db/schema/index.ts';
 import { seedGames } from '../../src/db/seeds/games.ts';
-import { PLAN_SEEDS, seedPlans } from '../../src/db/seeds/plans.ts';
+import {
+  latestSeedVersion,
+  PLAN_SEEDS,
+  seedPlans,
+  type PlanSeed,
+} from '../../src/db/seeds/plans.ts';
 import { AppError } from '../../src/http/errors.ts';
 import type { RateLimiter } from '../../src/http/rate-limit.ts';
 import { createDatabase } from '../../src/infra/db.ts';
@@ -54,7 +59,7 @@ const DAY = 86_400_000;
 const explorerFeatures = (): Features => {
   const seed = PLAN_SEEDS.find((p) => p.id === 'explorer');
   if (seed === undefined) throw new Error('no explorer seed');
-  return seed.version.features;
+  return latestSeedVersion(seed).features;
 };
 
 beforeAll(async () => {
@@ -130,6 +135,25 @@ const entitlementsOf = async (p: Player): Promise<EntitlementsView> => {
 };
 
 describe('seed:plans', () => {
+  it('D-04: Plus and Champion v2 are priced, with the v1 features', async () => {
+    const v2 = await db
+      .select()
+      .from(planVersions)
+      .where(eq(planVersions.version, 'v2'))
+      .orderBy(planVersions.planId);
+    expect(v2.map((v) => [v.planId, v.priceMinor, v.currency, v.periodDays])).toEqual([
+      ['champion', 399n, 'USD', 30],
+      ['plus', 199n, 'USD', 30],
+    ]);
+    for (const v of v2) {
+      const features = await db
+        .select()
+        .from(planFeatures)
+        .where(eq(planFeatures.planVersionId, v.id));
+      expect(features).toHaveLength(7);
+    }
+  });
+
   it('is idempotent, including when runs overlap', async () => {
     const runs = await Promise.all([seedPlans(db), seedPlans(db), seedPlans(db)]);
     expect(runs.map((r) => r.versionsCreated)).toEqual([0, 0, 0]);
@@ -138,18 +162,18 @@ describe('seed:plans', () => {
   });
 
   it('refuses to rewrite an existing version', async () => {
-    const changed = PLAN_SEEDS.map((p) =>
-      p.id === 'explorer'
-        ? {
-            ...p,
-            version: {
-              ...p.version,
-              features: { ...p.version.features, 'practice.daily_limit': 99 },
-            },
-          }
-        : p,
-    );
-    await expect(seedPlans(db, changed)).rejects.toThrow(/immutable/);
+    const rewrite = (
+      id: string,
+      change: (v: PlanSeed['versions'][number]) => PlanSeed['versions'][number],
+    ) => PLAN_SEEDS.map((p) => (p.id === id ? { ...p, versions: p.versions.map(change) } : p));
+    const features = rewrite('explorer', (v) => ({
+      ...v,
+      features: { ...v.features, 'practice.daily_limit': 99 },
+    }));
+    await expect(seedPlans(db, features)).rejects.toThrow(/immutable/);
+    // A price is part of a version too: repricing is a new version, never an edit.
+    const price = rewrite('plus', (v) => (v.version === 'v2' ? { ...v, priceMinor: 249n } : v));
+    await expect(seedPlans(db, price)).rejects.toThrow(/immutable/);
     const [explorer] = await db
       .select({ value: planFeatures.value })
       .from(planFeatures)

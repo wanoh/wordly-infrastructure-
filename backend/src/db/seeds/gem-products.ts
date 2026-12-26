@@ -2,8 +2,8 @@ import type { Database } from '../../infra/db.ts';
 import { gemProducts } from '../schema/index.ts';
 
 /**
- * Gem packs (Backend PRD §4.5). Sizes and prices are placeholders until the PO confirms
- * them (DECISIONS_LOG M5-4); they are data, so changing them needs no deploy. Insert-only:
+ * Gem packs (Backend PRD §4.5): the launch catalogue, confirmed by the PO on 2026-12-26
+ * (M6-5). They are data, so changing them needs no deploy. Insert-only:
  * re-seeding never overwrites a pack that was edited since. Prices in US cents.
  */
 export const GEM_PRODUCT_SEEDS: (typeof gemProducts.$inferInsert)[] = [

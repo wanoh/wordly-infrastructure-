@@ -222,7 +222,7 @@ Agents implement the **default** behind configuration or an adapter. Items marke
 | D-01 | MiniPay auth | Device credential + WalletProof tx (§6.3) | BLOCKING M3: confirm with MiniPay team |
 | D-02 | MiniPay payment rail | Direct ERC-20 transfer to treasury Safe + txHash verification | Default accepted unless changed before M5 |
 | D-03 | Web payment rail | Card PSP / merchant of record; paid features off on web until chosen | BLOCKING M8 (paid web only) |
-| D-04 | Subscription model & prices | 30-day prepaid passes; prices config | BLOCKING M6 (prices) |
+| D-04 | Subscription model & prices | 30-day prepaid passes; prices config | Decided 2026-12-26: Plus $1.99, Champion $3.99 per 30 days (plan versions v2) |
 | D-05 | Embedded wallet provider | Privy + smart wallets on Celo with own bundler/paymaster | BLOCKING M8: verify Celo support |
 | D-06 | H2H rules | §7.3 | Default |
 | D-07 | Daily reset timezone | UTC | Default |

@@ -1,6 +1,6 @@
 import { Features, FEATURE_KEYS } from '@wordplay/schemas';
 import { describe, expect, it } from 'vitest';
-import { PLAN_SEEDS } from '../src/db/seeds/plans.ts';
+import { latestSeedVersion, PLAN_SEEDS } from '../src/db/seeds/plans.ts';
 import { DB_FEATURE_KEYS } from '../src/db/schema/index.ts';
 import { cacheSeconds, mergeFeatures } from '../src/modules/subscriptions/features.ts';
 
@@ -9,13 +9,32 @@ const rows = (features: Record<string, unknown>) =>
 const seed = (id: string) => {
   const plan = PLAN_SEEDS.find((p) => p.id === id);
   if (plan === undefined) throw new Error(id);
-  return plan.version.features;
+  return latestSeedVersion(plan).features;
 };
 
 describe('plan seeds (General PRD §12, D-15)', () => {
   it('every plan defines every feature with a valid value', () => {
-    for (const plan of PLAN_SEEDS) expect(Features.parse(plan.version.features)).toBeTruthy();
+    for (const plan of PLAN_SEEDS) {
+      for (const v of plan.versions) expect(Features.parse(v.features)).toBeTruthy();
+    }
     expect(PLAN_SEEDS.map((p) => p.id)).toEqual(['explorer', 'plus', 'champion']);
+  });
+
+  it('D-04: the passes are on sale at $1.99 (Plus) and $3.99 (Champion) for 30 days', () => {
+    const sale = (id: string) => {
+      const plan = PLAN_SEEDS.find((p) => p.id === id);
+      if (plan === undefined) throw new Error(id);
+      const v = latestSeedVersion(plan);
+      return { price: v.priceMinor, currency: v.currency, days: v.periodDays };
+    };
+    expect(sale('plus')).toEqual({ price: 199n, currency: 'USD', days: 30 });
+    expect(sale('champion')).toEqual({ price: 399n, currency: 'USD', days: 30 });
+    expect(sale('explorer').price).toBeNull();
+    // A priced version keeps the features of the one it follows (prices only changed).
+    for (const plan of PLAN_SEEDS) {
+      const [first] = plan.versions;
+      expect(latestSeedVersion(plan).features).toEqual(first?.features);
+    }
   });
 
   it('Explorer defaults match D-15', () => {

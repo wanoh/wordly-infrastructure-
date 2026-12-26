@@ -58,7 +58,8 @@ export const subscriptionPlans = pgTable(
 
 /**
  * Immutable once published: a pass keeps its version's features for its whole term.
- * Price columns are nullable until D-04 sets prices (BLOCKING M6); Explorer has none.
+ * Price columns are nullable: Explorer and the unpriced v1 passes have none (D-04 prices
+ * arrived as v2 versions, M6-5).
  */
 export const planVersions = pgTable(
   'plan_versions',
