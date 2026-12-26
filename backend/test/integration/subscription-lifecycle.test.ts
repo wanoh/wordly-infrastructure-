@@ -164,7 +164,7 @@ describe('subscriptions.lifecycle', () => {
     );
 
     // Nothing left to do.
-    const again = await service.runLifecycle();
+    const again = await service.runLifecycle({ playerIds: mine });
     expect(again.players).not.toContain(p);
   });
 
@@ -175,7 +175,7 @@ describe('subscriptions.lifecycle', () => {
     await buy(p, v.champion);
     await buy(p, v.plus);
     clock = at(start, 30.1);
-    const r = await service.runLifecycle();
+    const r = await service.runLifecycle({ playerIds: mine });
     expect(r.players).toContain(p);
     const rows = await rowsOf(p);
     expect(rows.map((x) => x.status)).toEqual(['expired', 'active']);
@@ -191,11 +191,11 @@ describe('subscriptions.lifecycle', () => {
     await buy(p, v.plus);
 
     clock = at(start, 26);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     expect((await service.me(p)).renewalReminder).toBeNull();
 
     clock = at(start, 27.5);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     const me = await service.me(p);
     expect(me.renewalReminder).toEqual({
       planId: 'plus',
@@ -203,7 +203,7 @@ describe('subscriptions.lifecycle', () => {
       graceUntil: at(start, 33).toISOString(),
     });
     const [row] = await rowsOf(p);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     expect((await eventTypes(row?.id ?? '')).filter((t) => t === 'reminder_flagged')).toHaveLength(
       1,
     );
@@ -212,7 +212,7 @@ describe('subscriptions.lifecycle', () => {
     await buy(p, v.plus);
     expect((await service.me(p)).renewalReminder).toBeNull();
     clock = at(start, 57.5);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     expect((await service.me(p)).renewalReminder?.periodEnd).toBe(at(start, 60).toISOString());
   });
 
@@ -231,7 +231,7 @@ describe('subscriptions.lifecycle', () => {
     await buy(chained, v.plus);
 
     clock = at(start, 28);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     expect((await service.me(off)).renewalReminder).toBeNull();
     const head = (await rowsOf(chained))[0];
     expect(await eventTypes(head?.id ?? '')).not.toContain('reminder_flagged');
@@ -239,7 +239,7 @@ describe('subscriptions.lifecycle', () => {
 
     // The queued Plus is the end of the chain: it is reminded near its own end.
     clock = at(start, 58);
-    await service.runLifecycle();
+    await service.runLifecycle({ playerIds: mine });
     expect((await service.me(chained)).renewalReminder).toMatchObject({ planId: 'plus' });
     const [, tail] = await rowsOf(chained);
     expect(tail?.status).toBe('active');

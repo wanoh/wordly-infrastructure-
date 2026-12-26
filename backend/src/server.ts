@@ -220,6 +220,7 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     db,
     // The worker never creates rooms; it only reads them for broadcasts.
     entitlements: {
+      feature: () => Promise.reject(new Error('room creation is not available in the worker')),
       consumeLimit: () => Promise.reject(new Error('room creation is not available in the worker')),
     },
     inviteSecret: config.SESSION_SECRET,

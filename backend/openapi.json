@@ -1722,6 +1722,100 @@
           }
         ]
       },
+      "MatchHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "roomId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "gameId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{2,32}$/u"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "completed",
+                    "aborted"
+                  ]
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "rank": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "myStatus": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "solved",
+                    "failed",
+                    "disconnected",
+                    "forfeited"
+                  ]
+                },
+                "attemptsUsed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maxAttempts": {
+                  "type": "integer"
+                },
+                "opponents": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "roomId",
+                "gameId",
+                "status",
+                "endedAt",
+                "rank",
+                "myStatus",
+                "attemptsUsed",
+                "maxAttempts",
+                "opponents"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windowDays": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "matches",
+          "nextCursor",
+          "windowDays"
+        ]
+      },
       "MatchView": {
         "type": "object",
         "properties": {
@@ -4336,7 +4430,7 @@
             }
           },
           "403": {
-            "description": "LIMIT_REACHED (practice) or FORBIDDEN (CSRF/origin)",
+            "description": "LIMIT_REACHED (practice), ENTITLEMENT_REQUIRED (formats.allowed) or FORBIDDEN (CSRF/origin)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4792,7 +4886,7 @@
             }
           },
           "403": {
-            "description": "LIMIT_REACHED (rooms.create_daily_limit) or FORBIDDEN (CSRF/origin)",
+            "description": "LIMIT_REACHED (rooms.create_daily_limit), ENTITLEMENT_REQUIRED (formats.allowed, rooms.customization) or FORBIDDEN (CSRF/origin)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5170,6 +5264,72 @@
           },
           "409": {
             "description": "CONFLICT (match in progress)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/matches/history": {
+      "get": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "My ended head-to-head matches, newest first, within the plan history window",
+        "description": "Window = `history.days` of my plan (Explorer 30, Plus/Champion 365). Keyset-paged by `cursor`; outcome only, no answers. `Cache-Control: private, no-store`.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,200}$/u"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]?$/u"
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of match history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (incl. an invalid cursor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
             "content": {
               "application/json": {
                 "schema": {

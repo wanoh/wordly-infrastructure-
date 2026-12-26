@@ -150,7 +150,7 @@ export class InventoryService {
     if (isFree(item)) throw new AppError('CONFLICT', 'This item is free and already yours');
     if (!collections.has(collectionOf(item))) {
       throw new AppError('ENTITLEMENT_REQUIRED', 'This item needs a higher pass', {
-        details: { minTier: item.minTier },
+        details: { feature: 'cosmetics.collections', minTier: item.minTier },
       });
     }
     await this.#ledger.lock(playerId, tx);
@@ -260,7 +260,7 @@ export class InventoryService {
     if (!view.owned) throw new AppError('ITEM_NOT_OWNED', 'You do not own that item');
     if (!view.usable) {
       throw new AppError('ENTITLEMENT_REQUIRED', 'This item needs an active pass', {
-        details: { minTier: item.minTier },
+        details: { feature: 'cosmetics.collections', minTier: item.minTier },
       });
     }
     const now = this.#now();

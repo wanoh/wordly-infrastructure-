@@ -21,12 +21,13 @@ import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { uuidv7 } from '../../lib/uuid.ts';
 import type { Entitlements } from '../subscriptions/entitlements.service.ts';
+import { requireCustomization, requireFormat } from '../subscriptions/gates.ts';
 import { generateRoomCode, hashInviteToken, inviteTokenFor } from './room-codes.ts';
 
 export interface RoomServiceOptions {
   db: Database;
   /** `rooms.create_daily_limit` (Backend PRD §5.4). */
-  entitlements: Pick<Entitlements, 'consumeLimit'>;
+  entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   /** Derives invite tokens (see `inviteTokenFor`). */
   inviteSecret: string;
   /** Players per room (D-06 default 2). */
@@ -119,7 +120,7 @@ export async function expireIdleRooms(db: Database, now: Date, limit = 500): Pro
  */
 export class RoomService {
   readonly #db: Database;
-  readonly #entitlements: Pick<Entitlements, 'consumeLimit'>;
+  readonly #entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   readonly #secret: string;
   readonly #capacity: number;
   readonly #idleMs: number;
@@ -173,7 +174,7 @@ export class RoomService {
     changes: RoomChange[] = [],
   ): Promise<{ status: 201; body: RoomView }> {
     const [game] = await tx
-      .select({ id: games.id, modes: games.modes })
+      .select({ id: games.id, modes: games.modes, minTier: games.minTier })
       .from(games)
       .where(and(eq(games.id, input.gameId), eq(games.active, true)))
       .limit(1);
@@ -181,6 +182,9 @@ export class RoomService {
     if (!game.modes.includes('match')) {
       throw new AppError('VALIDATION_FAILED', 'This game has no head-to-head mode');
     }
+    // Joining is open to every plan; the host's plan decides the format and settings.
+    await requireFormat(this.#entitlements, playerId, game.minTier);
+    await requireCustomization(this.#entitlements, playerId, input.settings);
     await this.#refuseIfInAnotherRoom(tx, playerId, null, changes);
     await this.#entitlements.consumeLimit(tx, playerId, 'rooms.create_daily_limit');
 

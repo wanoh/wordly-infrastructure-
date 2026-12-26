@@ -23,6 +23,7 @@ import {
   type MatchOutbound,
   type MatchTimers,
 } from './modules/matches/match.service.ts';
+import { MatchHistoryService } from './modules/matches/match-history.ts';
 import { matchesRouter } from './modules/matches/matches.routes.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
 import { MatchBroadcaster } from './modules/realtime/match-broadcaster.ts';
@@ -325,7 +326,11 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         limiter,
         limits: { guessesPerMinute: config.GUESSES_PER_MINUTE },
       }),
-      matchesRouter({ sessions, service: matchService }),
+      matchesRouter({
+        sessions,
+        service: matchService,
+        history: new MatchHistoryService({ db, entitlements, ...clock }),
+      }),
       inventoryRouter({ db, sessions, service: inventory }),
       purchaseRouter({
         db,

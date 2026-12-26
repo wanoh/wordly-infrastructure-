@@ -38,6 +38,8 @@ import {
   CSRF_HEADER,
   CreateRoomRequest,
   CurrentRoomResponse,
+  MatchHistoryQuery,
+  MatchHistoryResponse,
   MatchView,
   JoinRoomRequest,
   RoomView,
@@ -441,7 +443,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
       201: { description: 'Session created', content: json(gameSession) },
       400: errorResponse('VALIDATION_FAILED (incl. missing Idempotency-Key)'),
       401: unauthenticated,
-      403: errorResponse('LIMIT_REACHED (practice) or FORBIDDEN (CSRF/origin)'),
+      403: errorResponse(
+        'LIMIT_REACHED (practice), ENTITLEMENT_REQUIRED (formats.allowed) or FORBIDDEN (CSRF/origin)',
+      ),
       404: errorResponse('NOT_FOUND (game or language)'),
       409: errorResponse('IDEMPOTENCY_CONFLICT'),
       503: errorResponse('MAINTENANCE (no puzzle available)'),
@@ -569,7 +573,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
         'VALIDATION_FAILED (incl. missing Idempotency-Key, game without head-to-head)',
       ),
       401: unauthenticated,
-      403: errorResponse('LIMIT_REACHED (rooms.create_daily_limit) or FORBIDDEN (CSRF/origin)'),
+      403: errorResponse(
+        'LIMIT_REACHED (rooms.create_daily_limit), ENTITLEMENT_REQUIRED (formats.allowed, rooms.customization) or FORBIDDEN (CSRF/origin)',
+      ),
       404: errorResponse('NOT_FOUND (game)'),
       409: errorResponse('CONFLICT (already in a room) or IDEMPOTENCY_CONFLICT'),
     },
@@ -662,6 +668,25 @@ export function buildOpenApiDocument(): OpenApiDocument {
       403: errorResponse('FORBIDDEN (not the host, or CSRF/origin)'),
       404: roomNotFound,
       409: errorResponse('CONFLICT (match in progress)'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/matches/history',
+    tags: ['matches'],
+    summary: 'My ended head-to-head matches, newest first, within the plan history window',
+    description:
+      'Window = `history.days` of my plan (Explorer 30, Plus/Champion 365). Keyset-paged by `cursor`; outcome only, no answers. `Cache-Control: private, no-store`.',
+    ...authed,
+    request: { query: MatchHistoryQuery },
+    responses: {
+      200: {
+        description: 'A page of match history',
+        content: json(MatchHistoryResponse.meta({ id: 'MatchHistoryResponse' })),
+      },
+      400: errorResponse('VALIDATION_FAILED (incl. an invalid cursor)'),
+      401: unauthenticated,
     },
   });
 

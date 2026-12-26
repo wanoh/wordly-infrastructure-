@@ -124,3 +124,50 @@ export const MatchEndedPayload = z.object({
   answer: Answer,
 });
 export type MatchEndedPayload = z.output<typeof MatchEndedPayload>;
+
+// ---------------------------------------------------------------------------------------
+// Match history (Backend PRD §5.3 `GET /matches/history`): ended matches within the
+// plan's `history.days`, newest first, by opaque cursor. Outcome only, no answers.
+
+export const MATCH_HISTORY_DEFAULT = 20;
+export const MATCH_HISTORY_MAX = 50;
+
+export const MatchHistoryQuery = z.object({
+  /** `nextCursor` from the previous page. */
+  cursor: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,200}$/u)
+    .optional(),
+  limit: z
+    .string()
+    .regex(/^[1-9][0-9]?$/u)
+    .refine((v) => Number(v) <= MATCH_HISTORY_MAX, `At most ${String(MATCH_HISTORY_MAX)}`)
+    .optional(),
+});
+export type MatchHistoryQuery = z.output<typeof MatchHistoryQuery>;
+
+export const MatchHistoryItem = z.object({
+  id: Uuid,
+  roomId: Uuid,
+  gameId: GameId,
+  status: MatchStatus.extract(['completed', 'aborted']),
+  endedAt: IsoDateTime,
+  /** Completed matches only. */
+  rank: z.int().min(1).nullable(),
+  myStatus: MatchPlayerStatus,
+  attemptsUsed: z.int().min(0),
+  maxAttempts: z.int(),
+  /** Other players' public handles. */
+  opponents: z.array(z.string().min(1)),
+});
+export type MatchHistoryItem = z.output<typeof MatchHistoryItem>;
+
+/** `Cache-Control: private, no-store`. */
+export const MatchHistoryResponse = z.object({
+  matches: z.array(MatchHistoryItem),
+  /** `null` on the last page. */
+  nextCursor: z.string().nullable(),
+  /** The plan's `history.days` that bounded this page. */
+  windowDays: z.int().min(1),
+});
+export type MatchHistoryResponse = z.output<typeof MatchHistoryResponse>;
