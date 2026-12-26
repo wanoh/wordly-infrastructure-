@@ -53,6 +53,10 @@ import {
   SESSION_COOKIE,
   SessionView,
   Uuid,
+  MySubscriptionView,
+  SubscriptionCheckoutRequest,
+  SubscriptionCheckoutResponse,
+  SubscriptionPlansResponse,
 } from '@wordplay/schemas';
 import { z } from 'zod';
 
@@ -883,6 +887,74 @@ export function buildOpenApiDocument(): OpenApiDocument {
       200: { description: 'Order', content: json(orderView) },
       401: unauthenticated,
       404: errorResponse('NOT_FOUND'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/subscriptions/plans',
+    tags: ['subscriptions'],
+    summary: 'Current version of every plan, with features and price (public)',
+    description: 'purchasable is false for Explorer and for versions without a price yet (D-04).',
+    responses: {
+      200: {
+        description: 'Plans by rank',
+        content: json(SubscriptionPlansResponse.meta({ id: 'SubscriptionPlansResponse' })),
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/subscriptions/me',
+    tags: ['subscriptions'],
+    summary: 'My pass: plan in force, dates, queued periods',
+    ...authed,
+    responses: {
+      200: {
+        description: 'My pass',
+        content: json(MySubscriptionView.meta({ id: 'MySubscriptionView' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/v1/subscriptions/checkout',
+    tags: ['subscriptions'],
+    summary: 'Quote a pass order and preview what it will do (new, stack, upgrade, downgrade)',
+    description:
+      'MiniPay only. The order is paid like a gem pack (POST /v1/purchases/{orderId}/submit); the period is applied when the payment is confirmed, with the preview recomputed then.',
+    ...authed,
+    parameters: [
+      csrfHeader,
+      {
+        name: IDEMPOTENCY_HEADER,
+        in: 'header' as const,
+        required: true,
+        schema: { type: 'string' as const, format: 'uuid' },
+        description: 'Same key replays the first order',
+      },
+    ],
+    request: {
+      body: {
+        required: true,
+        content: json(SubscriptionCheckoutRequest.meta({ id: 'SubscriptionCheckoutRequest' })),
+      },
+    },
+    responses: {
+      201: {
+        description: 'Order and preview',
+        content: json(SubscriptionCheckoutResponse.meta({ id: 'SubscriptionCheckoutResponse' })),
+      },
+      400: errorResponse('VALIDATION_FAILED (token not accepted)'),
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin, not MiniPay, or no MiniPay wallet)'),
+      404: errorResponse('NOT_FOUND (pass not on sale)'),
+      409: errorResponse('CONFLICT (queue_full), IDEMPOTENCY_CONFLICT'),
+      429: errorResponse('RATE_LIMITED'),
+      503: errorResponse('CHAIN_UNAVAILABLE (payments unavailable; try again later)'),
     },
   });
 

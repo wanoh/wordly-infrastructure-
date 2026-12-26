@@ -242,6 +242,9 @@ describe('openapi', () => {
       '/v1/purchases',
       '/v1/purchases/{orderId}/submit',
       '/v1/purchases/{orderId}',
+      '/v1/subscriptions/plans',
+      '/v1/subscriptions/me',
+      '/v1/subscriptions/checkout',
     ]);
   });
 

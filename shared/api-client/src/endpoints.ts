@@ -4,6 +4,10 @@ import {
   PaymentOptionsQuery,
   PaymentOptionsResponse,
   PurchaseOrderView,
+  MySubscriptionView,
+  SubscriptionCheckoutRequest,
+  SubscriptionCheckoutResponse,
+  SubscriptionPlansResponse,
   SubmitPurchaseRequest,
   BuyCosmeticResponse,
   EquipRequest,
@@ -414,7 +418,30 @@ export const ENDPOINTS = {
     retrySafe: true,
   }),
 
-  // Subscriptions (Backend PRD §11).
+  // Subscriptions (Backend PRD §5.7, §11).
+  listPlans: endpoint({
+    method: 'GET',
+    path: '/v1/subscriptions/plans',
+    response: SubscriptionPlansResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+  getMySubscription: endpoint({
+    method: 'GET',
+    path: '/v1/subscriptions/me',
+    response: MySubscriptionView,
+    auth: true,
+    retrySafe: true,
+  }),
+  subscriptionCheckout: endpoint({
+    method: 'POST',
+    path: '/v1/subscriptions/checkout',
+    body: SubscriptionCheckoutRequest,
+    response: SubscriptionCheckoutResponse,
+    auth: true,
+    idempotent: true,
+    retrySafe: true,
+  }),
   getEntitlements: endpoint({
     method: 'GET',
     path: '/v1/me/entitlements',

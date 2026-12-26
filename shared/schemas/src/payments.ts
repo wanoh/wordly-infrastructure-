@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PlanId } from './features.js';
 import { Address, ChainId, DecimalString, IsoDateTime, TxHash, Uuid } from './primitives.js';
 
 // ---------------------------------------------------------------------------------------
@@ -117,6 +118,14 @@ export const PurchaseOrderView = z.object({
   payer: Address,
   /** Gems credited on fulfilment (gem packs: gems + bonus). */
   gems: DecimalString.optional(),
+  /** The pass being bought (subscription orders). */
+  plan: z
+    .object({
+      planId: PlanId,
+      planVersionId: Uuid,
+      periodDays: z.int().min(1),
+    })
+    .optional(),
   txHash: TxHash.nullable(),
   createdAt: IsoDateTime,
   /** Pay before this; a later payment is reviewed by support, never lost. */

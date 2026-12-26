@@ -66,6 +66,8 @@ describe('db schema', () => {
       'room_members',
       'rooms',
       'sessions',
+      'subscription_events',
+      'subscription_periods',
       'subscription_plans',
       'subscriptions',
       'unmatched_payments',
