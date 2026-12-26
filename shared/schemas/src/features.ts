@@ -35,6 +35,24 @@ export type CosmeticCollection = z.output<typeof CosmeticCollection>;
 export const CustomizationTier = z.enum(['basic', 'expanded', 'advanced']);
 export type CustomizationTier = z.output<typeof CustomizationTier>;
 
+/** A game's format tier follows its `min_tier` (as cosmetics follow theirs to a collection). */
+export const FORMAT_OF_TIER = {
+  explorer: 'core',
+  plus: 'expanded',
+  champion: 'all',
+} as const satisfies Record<PlanId, FormatsTier>;
+
+/** Ordered tiers: a higher tier includes everything below it. */
+const includes =
+  <T extends string>(order: readonly T[]) =>
+  (have: T, need: T): boolean =>
+    order.indexOf(have) >= order.indexOf(need);
+
+/** Whether a plan's `formats.allowed` covers a format tier. */
+export const formatsInclude = includes(FormatsTier.options);
+/** Whether a plan's `rooms.customization` covers a customization tier. */
+export const customizationIncludes = includes(CustomizationTier.options);
+
 /**
  * Value schema per feature key (stored as `plan_features.value` jsonb). Every plan's
  * effective features satisfy `Features`: Explorer defines all keys, paid plans override.

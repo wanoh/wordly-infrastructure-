@@ -102,7 +102,10 @@ beforeAll(async () => {
   const presence = new RedisPresence(redis, config.PRESENCE_TTL_SECONDS);
   workerRooms = new RoomService({
     db,
-    entitlements: { consumeLimit: () => Promise.reject(new Error('not in the worker')) },
+    entitlements: {
+      feature: () => Promise.reject(new Error('not in the worker')),
+      consumeLimit: () => Promise.reject(new Error('not in the worker')),
+    },
     inviteSecret: config.SESSION_SECRET,
     capacity: config.ROOM_CAPACITY,
     idleTtlSeconds: config.ROOM_IDLE_TTL_SECONDS,

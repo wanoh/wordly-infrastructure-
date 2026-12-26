@@ -34,6 +34,7 @@ import {
 import { projectStats, type DailyResult, type StatsProjection } from './stats.ts';
 import type { RewardService } from '../economy/rewards.service.ts';
 import type { Entitlements } from '../subscriptions/entitlements.service.ts';
+import { requireFormat } from '../subscriptions/gates.ts';
 import type { WordSets } from './word-sets.ts';
 
 export interface GameSessionServiceOptions {
@@ -135,6 +136,7 @@ export class GameSessionService {
     if (!game.modes.includes(input.mode)) {
       throw new AppError('VALIDATION_FAILED', 'Mode not offered for this game');
     }
+    await requireFormat(this.#entitlements, playerId, game.minTier);
     const language = input.language ?? game.config.languages[0];
     if (language === undefined || !game.config.languages.includes(language)) {
       throw new AppError('NOT_FOUND', 'Game not offered in that language');

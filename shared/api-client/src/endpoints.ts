@@ -32,6 +32,8 @@ import {
   GuessRequest,
   GuessResponse,
   RecentResultsQuery,
+  MatchHistoryQuery,
+  MatchHistoryResponse,
   RecentResultsResponse,
   HealthLiveResponse,
   MiniPaySessionRequest,
@@ -282,6 +284,14 @@ export const ENDPOINTS = {
     response: RoomView,
     auth: true,
     idempotent: true,
+    retrySafe: true,
+  }),
+  getMatchHistory: endpoint({
+    method: 'GET',
+    path: '/v1/matches/history',
+    query: MatchHistoryQuery,
+    response: MatchHistoryResponse,
+    auth: true,
     retrySafe: true,
   }),
   getMatch: endpoint({
