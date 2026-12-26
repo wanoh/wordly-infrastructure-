@@ -13,6 +13,7 @@ export const MAINTENANCE_JOBS = {
   ledgerInvariant: 'ledger.invariant',
   cosmeticsUnequip: 'cosmetics.unequip_lapsed',
   paymentsReconcile: 'payments.reconcile',
+  subscriptionsLifecycle: 'subscriptions.lifecycle',
 } as const;
 
 export interface MaintenanceOptions {
@@ -34,6 +35,9 @@ export interface MaintenanceOptions {
   /** Payment reconciliation (Backend PRD §10); unset when payments are off. */
   reconcilePayments?: () => Promise<Record<string, number>>;
   reconcileEveryMs?: number;
+  /** Pass transitions, reminders, cache drop and unequip (Backend PRD §11); unset = off. */
+  runSubscriptionLifecycle?: () => Promise<Record<string, number>>;
+  subscriptionLifecycleEveryMs?: number;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -81,6 +85,17 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
       { every: options.unequipEveryMs ?? 3_600_000 },
       {
         name: MAINTENANCE_JOBS.cosmeticsUnequip,
+        opts: { removeOnComplete: 100, removeOnFail: 500 },
+      },
+    );
+  }
+
+  if (options.runSubscriptionLifecycle !== undefined) {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.subscriptionsLifecycle,
+      { every: options.subscriptionLifecycleEveryMs ?? 3_600_000 },
+      {
+        name: MAINTENANCE_JOBS.subscriptionsLifecycle,
         opts: { removeOnComplete: 100, removeOnFail: 500 },
       },
     );
@@ -150,6 +165,13 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
         case MAINTENANCE_JOBS.paymentsReconcile: {
           const result = (await options.reconcilePayments?.()) ?? {};
           if (Object.values(result).some((n) => n > 0)) logger.info(result, 'payments reconciled');
+          return result;
+        }
+        case MAINTENANCE_JOBS.subscriptionsLifecycle: {
+          const result = (await options.runSubscriptionLifecycle?.()) ?? {};
+          if (Object.values(result).some((n) => n > 0)) {
+            logger.info(result, 'subscription lifecycle');
+          }
           return result;
         }
         default:

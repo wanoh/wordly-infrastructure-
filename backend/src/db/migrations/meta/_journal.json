@@ -120,6 +120,13 @@
       "when": 1798242341035,
       "tag": "0016_subscription_periods",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798244028759,
+      "tag": "0017_subscription_reminders",
+      "breakpoints": true
     }
   ]
 }

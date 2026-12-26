@@ -100,5 +100,13 @@ export const MySubscriptionView = z.object({
   graceUntil: IsoDateTime.nullable(),
   queuedPeriods: z.array(QueuedPeriodView),
   remindersEnabled: z.boolean(),
+  /**
+   * In-app renewal banner (General PRD §12: reminders are in-app only), set by the lifecycle
+   * job `SUBSCRIPTION_REMINDER_DAYS` before the last pass ends; null when there is nothing
+   * to remind (no pass, already renewed, or reminders stopped).
+   */
+  renewalReminder: z
+    .object({ planId: PlanId, periodEnd: IsoDateTime, graceUntil: IsoDateTime.nullable() })
+    .nullable(),
 });
 export type MySubscriptionView = z.output<typeof MySubscriptionView>;
