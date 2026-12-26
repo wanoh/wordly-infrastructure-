@@ -2961,6 +2961,38 @@
           },
           "remindersEnabled": {
             "type": "boolean"
+          },
+          "renewalReminder": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "planId": {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "plus",
+                  "champion"
+                ]
+              },
+              "periodEnd": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "graceUntil": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "planId",
+              "periodEnd",
+              "graceUntil"
+            ]
           }
         },
         "required": [
@@ -2969,7 +3001,8 @@
           "periodEnd",
           "graceUntil",
           "queuedPeriods",
-          "remindersEnabled"
+          "remindersEnabled",
+          "renewalReminder"
         ]
       },
       "SubscriptionCheckoutResponse": {

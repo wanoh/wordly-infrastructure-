@@ -90,6 +90,9 @@ export interface ApiServer {
   matches: MatchService;
   /** For the in-process unequip job (WORKER_IN_API). */
   inventory: InventoryService;
+  /** For the in-process pass lifecycle job (WORKER_IN_API). */
+  subscriptions: SubscriptionService;
+  entitlements: EntitlementsService;
   /** Accepted tokens; boot asserts them against the chain (`verify()`). */
   paymentTokens: PaymentTokens;
   /** For the in-process payment jobs (WORKER_IN_API); undefined while payments are off. */
@@ -270,6 +273,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
   });
   const subscriptions = new SubscriptionService({
     db,
+    reminderDays: config.SUBSCRIPTION_REMINDER_DAYS,
     graceDays: config.SUBSCRIPTION_GRACE_DAYS,
     maxQueuedPeriods: config.SUBSCRIPTION_MAX_QUEUED_PERIODS,
     ...clock,
@@ -368,6 +372,8 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     },
     matches: matchService,
     inventory,
+    subscriptions,
+    entitlements,
     paymentTokens,
     paymentVerifier,
     close: async () => {

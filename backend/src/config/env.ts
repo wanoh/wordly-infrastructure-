@@ -143,6 +143,10 @@ export const EnvSchema = z
     SUBSCRIPTION_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(3),
     /** Paid periods that may wait to start, the new one included (Backend PRD §11: 3). */
     SUBSCRIPTION_MAX_QUEUED_PERIODS: z.coerce.number().int().min(1).max(12).default(3),
+    /** In-app renewal reminder this many days before the last pass ends (General PRD §12). */
+    SUBSCRIPTION_REMINDER_DAYS: z.coerce.number().int().min(0).max(30).default(3),
+    /** How often the pass lifecycle job runs (Backend PRD §11: hourly). */
+    SUBSCRIPTION_LIFECYCLE_SWEEP_SECONDS: z.coerce.number().int().min(60).default(3600),
     /** MiniPay Add Cash deeplink shown when a balance is too low (docs.minipay.xyz). */
     MINIPAY_ADD_CASH_DEEPLINK: z.url({ protocol: /^https$/u }).optional(),
     /** Blocks a `prove` tx must be buried under before it counts (Backend PRD §6.2 "N"). */

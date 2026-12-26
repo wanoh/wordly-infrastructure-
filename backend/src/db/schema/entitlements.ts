@@ -106,8 +106,8 @@ export const planFeatures = pgTable(
 );
 
 /**
- * Read path only in M2-6; purchases, periods, events and expiry jobs arrive in M6.
- * One live (active or grace) subscription per player.
+ * One row per plan version's contiguous coverage (M6-1); one live (active or grace) per
+ * player. Written by `SubscriptionService` (purchases, M6-1) and its lifecycle job (M6-2).
  */
 export const subscriptions = pgTable(
   'subscriptions',
@@ -124,6 +124,13 @@ export const subscriptions = pgTable(
     periodEnd: ts('period_end').notNull(),
     graceUntil: ts('grace_until'),
     remindersEnabled: boolean('reminders_enabled').notNull().default(true),
+    /**
+     * In-app renewal reminder (General PRD §12: no push, no email): the period end the
+     * lifecycle job flagged at T-`SUBSCRIPTION_REMINDER_DAYS`. A renewal moves the end, so
+     * the flag no longer matches and the banner goes until the new end is flagged.
+     */
+    reminderPeriodEnd: ts('reminder_period_end'),
+    remindedAt: ts('reminded_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

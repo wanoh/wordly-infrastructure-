@@ -15,6 +15,8 @@ import type { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { createChainReader } from './infra/chain.ts';
 import { startPaymentWorker } from './jobs/payment-verifications.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
+import { runSubscriptionLifecycle } from './modules/subscriptions/lifecycle.ts';
+import { SubscriptionService } from './modules/subscriptions/subscription.service.ts';
 import { MatchService } from './modules/matches/match.service.ts';
 import { RoomService, type RoomChange } from './modules/matches/room.service.ts';
 import { MatchBroadcaster } from './modules/realtime/match-broadcaster.ts';
@@ -87,6 +89,8 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
         publishRoomChanges: api.publishRoomChanges,
         matches: api.matches,
         inventory: api.inventory,
+        subscriptions: api.subscriptions,
+        entitlements: api.entitlements,
         payments: api.paymentVerifier,
       }).catch((err: unknown) => {
         logger.error({ err }, 'in-process jobs failed to start');
@@ -151,6 +155,8 @@ async function startJobs(
     publishRoomChanges: (changes: readonly RoomChange[]) => void;
     matches: MatchService;
     inventory: Pick<InventoryService, 'unequipLapsed'>;
+    subscriptions: Pick<SubscriptionService, 'runLifecycle'>;
+    entitlements: Pick<EntitlementsService, 'invalidate'>;
     /** Undefined while payments are off. */
     payments?: Pick<PaymentVerifier, 'verify' | 'reconcile'> | undefined;
   },
@@ -169,6 +175,16 @@ async function startJobs(
     ledgerInvariantPattern: config.LEDGER_INVARIANT_CRON,
     unequipLapsed: () => deps.inventory.unequipLapsed(),
     unequipEveryMs: config.COSMETICS_UNEQUIP_SWEEP_SECONDS * 1000,
+    runSubscriptionLifecycle: () =>
+      runSubscriptionLifecycle({
+        subscriptions: deps.subscriptions,
+        invalidate: (playerId) => deps.entitlements.invalidate(playerId),
+        unequipLapsed: () => deps.inventory.unequipLapsed(),
+        onError: (err) => {
+          logger.warn({ err }, 'entitlements cache not dropped after a pass change');
+        },
+      }),
+    subscriptionLifecycleEveryMs: config.SUBSCRIPTION_LIFECYCLE_SWEEP_SECONDS * 1000,
     ...(payments && {
       reconcilePayments: async () => ({ ...(await payments.reconcile()) }),
       reconcileEveryMs: config.PAYMENT_RECONCILE_SECONDS * 1000,
@@ -296,6 +312,13 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
     },
     matches,
     inventory,
+    subscriptions: new SubscriptionService({
+      db,
+      graceDays: config.SUBSCRIPTION_GRACE_DAYS,
+      maxQueuedPeriods: config.SUBSCRIPTION_MAX_QUEUED_PERIODS,
+      reminderDays: config.SUBSCRIPTION_REMINDER_DAYS,
+    }),
+    entitlements,
     payments,
   });
 

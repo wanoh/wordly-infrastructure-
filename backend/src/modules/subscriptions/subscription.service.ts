@@ -33,6 +33,8 @@ type OrderRow = typeof purchaseOrders.$inferSelect;
 
 export interface SubscriptionServiceOptions {
   db: Database;
+  /** Renewal banner this many days before the last pass ends (General PRD §12: 3). */
+  reminderDays?: number;
   /** Grace after the last pass ends, entitlements kept (General PRD §12: 3 days). */
   graceDays: number;
   /** Periods that may wait to start (Backend PRD §11: stack ≤ 3). */
@@ -46,6 +48,22 @@ export type ApplyOutcome =
   | { applied: false; reason: 'queue_full' | 'plan_version_missing' };
 
 const OPEN_STATUSES = ['pending', 'active', 'grace'] as const;
+
+/** What one lifecycle run did (Backend PRD §11 jobs). */
+export interface LifecycleResult {
+  /** Players whose passes changed state (their entitlement cache must go). */
+  players: string[];
+  expired: number;
+  graced: number;
+  activated: number;
+  reminded: number;
+}
+
+interface SettleCounts {
+  expired: number;
+  graced: number;
+  activated: number;
+}
 
 /** A version is on sale while its window covers now and it has a price and a length. */
 const currentVersion = (now: Date) =>
@@ -224,7 +242,7 @@ export class SubscriptionService {
 
     const now = this.#now();
     const rows = await this.#rows(tx, order.playerId);
-    const state = await this.#settle(tx, classify(rows, now), now);
+    const { state } = await this.#settle(tx, classify(rows, now), now);
     const plan = planPeriod({
       state,
       purchase,
@@ -272,12 +290,27 @@ export class SubscriptionService {
       days: p.days,
       source: p.source,
     }));
-    const [reminders] = live
+    // The banner belongs to the end of the chain (the pass that would lapse).
+    const last = queued.at(-1) ?? live;
+    const [flags] = last
       ? await this.#db
-          .select({ on: subscriptions.remindersEnabled })
+          .select({
+            on: subscriptions.remindersEnabled,
+            reminderPeriodEnd: subscriptions.reminderPeriodEnd,
+          })
           .from(subscriptions)
-          .where(eq(subscriptions.id, live.id))
+          .where(eq(subscriptions.id, last.id))
       : [];
+    const renewalReminder =
+      last !== null &&
+      flags?.on === true &&
+      flags.reminderPeriodEnd?.getTime() === last.periodEnd.getTime()
+        ? {
+            planId: last.planId,
+            periodEnd: last.periodEnd.toISOString(),
+            graceUntil: last.graceUntil?.toISOString() ?? null,
+          }
+        : null;
     const status =
       live === null
         ? null
@@ -292,7 +325,8 @@ export class SubscriptionService {
       periodEnd: live?.periodEnd.toISOString() ?? null,
       graceUntil: live?.graceUntil?.toISOString() ?? null,
       queuedPeriods,
-      remindersEnabled: reminders?.on ?? true,
+      remindersEnabled: flags?.on ?? true,
+      renewalReminder,
     };
   }
 
@@ -344,13 +378,19 @@ export class SubscriptionService {
    * Brings statuses in line with time before changing anything (the hourly lifecycle job
    * does the same, M6-2): finished rows expire, the live row is `active` or `grace`.
    */
-  async #settle(tx: Transaction, state: Classified, now: Date): Promise<Classified> {
+  async #settle(
+    tx: Transaction,
+    state: Classified,
+    now: Date,
+  ): Promise<{ state: Classified; counts: SettleCounts }> {
+    const counts: SettleCounts = { expired: 0, graced: 0, activated: 0 };
     for (const r of state.ended) {
       await tx
         .update(subscriptions)
         .set({ status: 'expired', updatedAt: now })
         .where(eq(subscriptions.id, r.id));
       await this.#event(tx, r.id, 'expired', {}, now);
+      counts.expired++;
     }
     const live = state.live;
     if (live) {
@@ -360,11 +400,127 @@ export class SubscriptionService {
           .update(subscriptions)
           .set({ status, updatedAt: now })
           .where(eq(subscriptions.id, live.id));
-        if (live.status === 'pending') await this.#event(tx, live.id, 'activated', {}, now);
+        if (live.status === 'pending') {
+          await this.#event(tx, live.id, 'activated', {}, now);
+          counts.activated++;
+        }
+        if (status === 'grace') {
+          await this.#event(tx, live.id, 'grace', {}, now);
+          counts.graced++;
+        }
       }
-      return { ...state, live: { ...live, status }, ended: [] };
+      return { state: { ...state, live: { ...live, status }, ended: [] }, counts };
     }
-    return { ...state, ended: [] };
+    return { state: { ...state, ended: [] }, counts };
+  }
+
+  /**
+   * Hourly (Backend PRD §11 jobs): moves passes along in time — active → grace → expired, a
+   * queued pass to active when its turn comes — then flags renewal reminders. Each player is
+   * settled in their own transaction under the same lock as purchases. `playerIds` narrows
+   * the sweep (tests sharing one database); the job sweeps everyone.
+   */
+  async runLifecycle(
+    opts: { limit?: number; playerIds?: readonly string[] } = {},
+  ): Promise<LifecycleResult> {
+    const { limit = 500, playerIds } = opts;
+    const now = this.#now();
+    if (playerIds?.length === 0) {
+      return { players: [], expired: 0, graced: 0, activated: 0, reminded: 0 };
+    }
+    const until = sql`coalesce(${subscriptions.graceUntil}, ${subscriptions.periodEnd})`;
+    const due = await this.#db
+      .selectDistinct({ playerId: subscriptions.playerId })
+      .from(subscriptions)
+      .where(
+        and(
+          inArray(subscriptions.status, [...OPEN_STATUSES]),
+          playerIds ? inArray(subscriptions.playerId, [...playerIds]) : undefined,
+          or(
+            lte(until, now),
+            and(eq(subscriptions.status, 'active'), lte(subscriptions.periodEnd, now)),
+            and(eq(subscriptions.status, 'pending'), lte(subscriptions.periodStart, now)),
+          ),
+        ),
+      )
+      .limit(limit);
+    const result: LifecycleResult = {
+      players: [],
+      expired: 0,
+      graced: 0,
+      activated: 0,
+      reminded: 0,
+    };
+    for (const { playerId } of due) {
+      const counts = await this.#db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`subscriptions:${playerId}`}))`,
+        );
+        const rows = await this.#rows(tx, playerId);
+        return (await this.#settle(tx, classify(rows, now), now)).counts;
+      });
+      if (counts.expired + counts.graced + counts.activated > 0) result.players.push(playerId);
+      result.expired += counts.expired;
+      result.graced += counts.graced;
+      result.activated += counts.activated;
+    }
+    result.reminded = await this.#flagReminders(now, limit, playerIds);
+    return result;
+  }
+
+  /**
+   * Flags the last pass of each chain once it is within `reminderDays` of its end (and
+   * reminders are on). Idempotent per period end: a renewal moves the end, so the new end
+   * is flagged in its turn.
+   */
+  async #flagReminders(now: Date, limit: number, playerIds?: readonly string[]): Promise<number> {
+    const only = playerIds
+      ? sql`and s.player_id in (${sql.join(
+          playerIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`
+      : sql``;
+    const days = this.#o.reminderDays ?? 3;
+    const due = await this.#db.execute<{ id: string; period_end: Date }>(sql`
+      select s.id, s.period_end from ${subscriptions} s
+      where s.status in ('pending', 'active', 'grace')
+        and s.reminders_enabled
+        and s.period_end - make_interval(days => ${days}) <= ${now}
+        and coalesce(s.grace_until, s.period_end) > ${now}
+        and s.reminder_period_end is distinct from s.period_end
+        ${only}
+        and not exists (
+          select 1 from ${subscriptions} n
+          where n.player_id = s.player_id and n.id <> s.id
+            and n.status = 'pending' and n.period_start >= s.period_end)
+      limit ${limit}`);
+    let flagged = 0;
+    for (const row of due.rows) {
+      const periodEnd = new Date(row.period_end);
+      await this.#db.transaction(async (tx) => {
+        const updated = await tx
+          .update(subscriptions)
+          .set({ reminderPeriodEnd: periodEnd, remindedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(subscriptions.id, row.id),
+              eq(subscriptions.periodEnd, periodEnd),
+              sql`${subscriptions.reminderPeriodEnd} is distinct from ${subscriptions.periodEnd}`,
+            ),
+          )
+          .returning({ id: subscriptions.id });
+        if (updated.length === 0) return;
+        await this.#event(
+          tx,
+          row.id,
+          'reminder_flagged',
+          { periodEnd: periodEnd.toISOString() },
+          now,
+        );
+        flagged++;
+      });
+    }
+    return flagged;
   }
 
   async #write(
