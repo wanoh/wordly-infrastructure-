@@ -1,6 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { AuthSessionResponse, PurchaseOrderView } from '@wordplay/schemas';
-import { and, eq } from 'drizzle-orm';
+import {
+  AuthSessionResponse,
+  PurchaseOrderView,
+  SubscriptionCheckoutResponse,
+} from '@wordplay/schemas';
+import { and, eq, sql } from 'drizzle-orm';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -9,6 +13,7 @@ import { loadConfig } from '../../src/config/env.ts';
 import {
   gemProducts,
   gemTransactions,
+  planVersions,
   players,
   purchaseEvents,
   purchaseOrders,
@@ -22,6 +27,7 @@ import { createRedis } from '../../src/infra/redis.ts';
 import { LedgerService } from '../../src/modules/economy/ledger.service.ts';
 import { WordSets } from '../../src/modules/games/word-sets.ts';
 import type { PaymentVerifier } from '../../src/modules/payments/payment-verifier.ts';
+import { seedPlans } from '../../src/db/seeds/plans.ts';
 import { testEnv } from '../helpers/env.ts';
 import { startLocalChain, type LocalChain } from '../helpers/local-chain.ts';
 
@@ -323,6 +329,52 @@ describe('payments.verify', () => {
       reason: 'tx_already_used',
     });
     expect((await ledger.balance(p.id)).purchased).toBe(550n);
+  });
+});
+
+describe('pass orders (M6-1)', () => {
+  it('a confirmed pass payment applies the period and opens the plan', async () => {
+    await seedPlans(db);
+    const [version] = await db
+      .insert(planVersions)
+      .values({
+        planId: 'champion',
+        version: `t${tag}`,
+        priceMinor: 600n,
+        currency: 'USD',
+        periodDays: 30,
+        activeFrom: new Date(Date.now() - 1000),
+      })
+      .returning({ id: planVersions.id });
+    await db.execute(sql`
+      insert into plan_features (plan_version_id, feature_key, value)
+      select ${version?.id}, f.feature_key, f.value from plan_features f
+      join plan_versions pv on pv.id = f.plan_version_id
+      where pv.plan_id = 'champion' and pv.version = 'v1'`);
+    const p = await newPlayer();
+    // Cache Explorer entitlements first: fulfilment must drop them.
+    const before = await request(api.app).get('/v1/me/entitlements').set('Cookie', p.cookie);
+    expect(before.body).toMatchObject({ plan: 'explorer' });
+
+    const res = await post(p, '/v1/subscriptions/checkout', {
+      planVersionId: version?.id,
+      tokenSymbol: 'USDC',
+    }).set('Idempotency-Key', randomUUID());
+    expect(res.status).toBe(201);
+    const { order: o } = SubscriptionCheckoutResponse.parse(res.body);
+    expect(o.amountUnits).toBe('6000000');
+    const hash = await pay(p, o);
+    await submit(p, o, hash);
+    await chain.mine(3);
+    expect(await verifier.verify(o.orderId)).toBe('fulfilled');
+
+    const fulfilled = (await eventsOf(o.orderId)).find((e) => e.type === 'fulfilled');
+    expect(fulfilled?.data).toMatchObject({ effect: 'new' });
+    const after = await request(api.app).get('/v1/me/entitlements').set('Cookie', p.cookie);
+    expect(after.body).toMatchObject({ plan: 'champion' });
+    // No gems for a pass.
+    expect((await ledger.balance(p.id)).purchased).toBe(0n);
+    expect(await verifier.verify(o.orderId)).toBe('skipped');
   });
 });
 

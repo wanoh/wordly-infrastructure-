@@ -229,19 +229,17 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
   // Deadline and forfeit completions run here, so their win rewards are granted here.
   const ledger = new LedgerService(db);
   const rewards = new RewardService({ ledger, logger });
-  // The unequip job asks the entitlements service whether a pass still opens a collection.
-  const inventory = new InventoryService({
+  // The unequip job asks the entitlements service whether a pass still opens a collection;
+  // payment fulfilment here drops a player's cache once a pass is applied.
+  const entitlements = new EntitlementsService({
     db,
-    ledger,
-    entitlements: new EntitlementsService({
-      db,
-      redis: presenceRedis,
-      dailyTimeZone: config.DAILY_TZ,
-      onCacheError: (err: unknown) => {
-        logger.warn({ err }, 'entitlements cache unavailable; reading the database');
-      },
-    }),
+    redis: presenceRedis,
+    dailyTimeZone: config.DAILY_TZ,
+    onCacheError: (err: unknown) => {
+      logger.warn({ err }, 'entitlements cache unavailable; reading the database');
+    },
   });
+  const inventory = new InventoryService({ db, ledger, entitlements });
   const matches = new MatchService({
     db,
     rewards,
@@ -289,6 +287,7 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
       chain,
       tokens,
       treasury: config.TREASURY_ADDRESS,
+      onSubscriptionChanged: (playerId) => entitlements.invalidate(playerId),
     });
   }
   const maintenance = await startJobs(config, logger, db, {

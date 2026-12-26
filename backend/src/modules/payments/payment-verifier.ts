@@ -16,7 +16,16 @@ import {
   type MatchedTransfer,
   type PaymentAssessment,
 } from './payment-assessment.ts';
+import type { ApplyOutcome } from '../subscriptions/subscription.service.ts';
 import type { PaymentTokens } from './payment-tokens.ts';
+
+/** `subscriptions.applyPaidPeriod` (Backend PRD §10 fulfil step), inside our transaction. */
+export interface SubscriptionFulfiller {
+  applyPaidPeriod(
+    tx: Transaction,
+    order: typeof purchaseOrders.$inferSelect,
+  ): Promise<ApplyOutcome>;
+}
 
 export interface PaymentVerifierOptions {
   db: Database;
@@ -27,6 +36,10 @@ export interface PaymentVerifierOptions {
   tokens: PaymentTokens;
   treasury: `0x${string}`;
   logger: Logger;
+  /** Pass orders; without it they go to review. */
+  subscriptions?: SubscriptionFulfiller;
+  /** After a pass order's transaction commits (entitlement cache invalidation). */
+  onSubscriptionChanged?: (playerId: string) => Promise<void>;
   rules: {
     confirmations: number;
     receiptTimeoutSeconds: number;
@@ -101,7 +114,7 @@ export class PaymentVerifier {
       },
     );
 
-    return this.#db.transaction(async (tx) => {
+    const outcome = await this.#db.transaction(async (tx) => {
       const [current] = await tx
         .select()
         .from(purchaseOrders)
@@ -112,6 +125,12 @@ export class PaymentVerifier {
       }
       return this.#apply(tx, current, hash, assessment, blockTime);
     });
+    if (outcome === 'fulfilled' && order.kind === 'subscription') {
+      await this.#o.onSubscriptionChanged?.(order.playerId).catch((err: unknown) => {
+        this.#o.logger.warn({ err, orderId }, 'entitlements cache not invalidated');
+      });
+    }
+    return outcome;
   }
 
   #open(order: OrderRow): boolean {
@@ -214,8 +233,8 @@ export class PaymentVerifier {
     paidAt: Date,
   ): Promise<VerifyOutcome> {
     const now = this.#now();
-    if (order.kind !== 'gem_pack' || order.gems === null) {
-      // Subscription orders arrive with M6 (`subscriptions.applyPaidPeriod`).
+    const isPack = order.kind === 'gem_pack' && order.gems !== null;
+    if (!isPack && (order.kind !== 'subscription' || this.#o.subscriptions === undefined)) {
       await this.#setStatus(tx, order, 'review', { reason: 'unsupported_kind' });
       return 'review';
     }
@@ -234,17 +253,33 @@ export class PaymentVerifier {
           ),
         );
     }
-    await this.#o.ledger.post(
-      {
-        playerId: order.playerId,
-        type: 'purchase_credit',
-        entries: [{ bucket: 'purchased', amount: order.gems }],
-        idempotencyKey: `order:${order.id}`,
-        ref: { type: 'purchase_order', id: order.id },
-        actor: { type: 'system' },
-      },
-      tx,
-    );
+    let fulfilment: Record<string, unknown>;
+    if (isPack && order.gems !== null) {
+      await this.#o.ledger.post(
+        {
+          playerId: order.playerId,
+          type: 'purchase_credit',
+          entries: [{ bucket: 'purchased', amount: order.gems }],
+          idempotencyKey: `order:${order.id}`,
+          ref: { type: 'purchase_order', id: order.id },
+          actor: { type: 'system' },
+        },
+        tx,
+      );
+      fulfilment = { gems: order.gems.toString() };
+    } else {
+      // Money in, pass not applicable (queue full, version gone): a person decides.
+      const applied = await this.#o.subscriptions?.applyPaidPeriod(tx, order);
+      if (applied?.applied !== true) {
+        await this.#setStatus(tx, order, 'review', {
+          reason: applied?.reason ?? 'unsupported_kind',
+          logIndex: transfer.logIndex,
+          valueUnits: transfer.value.toString(),
+        });
+        return 'review';
+      }
+      fulfilment = { effect: applied.effect, subscriptionId: applied.subscriptionId };
+    }
     await tx
       .update(purchaseOrders)
       .set({ status: 'fulfilled', paidAt, fulfilledAt: now, updatedAt: now })
@@ -256,7 +291,7 @@ export class PaymentVerifier {
         data: {
           logIndex: transfer.logIndex,
           valueUnits: transfer.value.toString(),
-          gems: order.gems.toString(),
+          ...fulfilment,
         },
         createdAt: now,
       },

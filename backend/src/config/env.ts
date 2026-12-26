@@ -139,6 +139,10 @@ export const EnvSchema = z
     PAYMENT_MATCH_WINDOW_SECONDS: z.coerce.number().int().min(0).default(1800),
     /** Orders a player may create per minute. */
     PURCHASES_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+    /** Days a pass keeps its entitlements after its last period (General PRD §12: 3). */
+    SUBSCRIPTION_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(3),
+    /** Paid periods that may wait to start, the new one included (Backend PRD §11: 3). */
+    SUBSCRIPTION_MAX_QUEUED_PERIODS: z.coerce.number().int().min(1).max(12).default(3),
     /** MiniPay Add Cash deeplink shown when a balance is too low (docs.minipay.xyz). */
     MINIPAY_ADD_CASH_DEEPLINK: z.url({ protocol: /^https$/u }).optional(),
     /** Blocks a `prove` tx must be buried under before it counts (Backend PRD §6.2 "N"). */

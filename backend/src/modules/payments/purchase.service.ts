@@ -9,7 +9,13 @@ import {
   type SessionChannel,
 } from '@wordplay/schemas';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
-import { gemProducts, purchaseEvents, purchaseOrders, wallets } from '../../db/schema/index.ts';
+import {
+  gemProducts,
+  planVersions,
+  purchaseEvents,
+  purchaseOrders,
+  wallets,
+} from '../../db/schema/index.ts';
 import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { amountUnitsFor, type PaymentTokens } from './payment-tokens.ts';
@@ -113,39 +119,93 @@ export class PurchaseService {
     key: string,
     prepared: { tokens: readonly PaymentTokenView[]; treasury: `0x${string}` },
   ): Promise<PurchaseOrderView> {
-    const token = prepared.tokens.find((t) => t.symbol === input.tokenSymbol);
-    if (token === undefined) {
-      throw new AppError('VALIDATION_FAILED', 'That token is not accepted', {
-        details: { accepted: prepared.tokens.map((t) => t.symbol) },
-      });
-    }
+    const token = this.#token(prepared, input.tokenSymbol);
     const [product] = await tx
       .select()
       .from(gemProducts)
       .where(and(eq(gemProducts.id, input.productId), eq(gemProducts.active, true)));
     if (product === undefined) throw new AppError('NOT_FOUND', 'That gem pack is not on sale');
+    const order = await this.#insert(tx, playerId, prepared, token, {
+      kind: 'gem_pack',
+      productRef: product.id,
+      priceMinor: product.priceMinor,
+      gems: product.gems + product.bonusGems,
+      idempotencyKey: key,
+      event: { sku: product.sku },
+    });
+    return this.#view(order);
+  }
 
+  /**
+   * A pass order (`POST /v1/subscriptions/checkout`, Backend PRD §5.7). The caller has
+   * checked the version is on sale and computed the preview; the period is applied when the
+   * payment is confirmed (`subscriptions.applyPaidPeriod`).
+   */
+  async createSubscription(
+    tx: Transaction,
+    playerId: string,
+    input: { planVersionId: string; tokenSymbol: string; priceMinor: number },
+    key: string,
+    prepared: { tokens: readonly PaymentTokenView[]; treasury: `0x${string}` },
+  ): Promise<PurchaseOrderView> {
+    const token = this.#token(prepared, input.tokenSymbol);
+    const order = await this.#insert(tx, playerId, prepared, token, {
+      kind: 'subscription',
+      productRef: input.planVersionId,
+      priceMinor: input.priceMinor,
+      gems: null,
+      // Own key space: the same Idempotency-Key on a gem-pack create is another request.
+      idempotencyKey: `sub:${key}`,
+      event: { planVersionId: input.planVersionId },
+    });
+    return this.#view(order, await this.#planOf(tx, order));
+  }
+
+  #token(prepared: { tokens: readonly PaymentTokenView[] }, symbol: string): PaymentTokenView {
+    const token = prepared.tokens.find((t) => t.symbol === symbol);
+    if (token === undefined) {
+      throw new AppError('VALIDATION_FAILED', 'That token is not accepted', {
+        details: { accepted: prepared.tokens.map((t) => t.symbol) },
+      });
+    }
+    return token;
+  }
+
+  async #insert(
+    tx: Transaction,
+    playerId: string,
+    prepared: { treasury: `0x${string}` },
+    token: PaymentTokenView,
+    o: {
+      kind: OrderRow['kind'];
+      productRef: string;
+      priceMinor: number;
+      gems: bigint | null;
+      idempotencyKey: string;
+      event: Record<string, unknown>;
+    },
+  ): Promise<OrderRow> {
     const payer = await this.#payerOf(tx, playerId);
     const now = this.#now();
     const [order] = await tx
       .insert(purchaseOrders)
       .values({
         playerId,
-        kind: 'gem_pack',
-        productRef: product.id,
-        priceMinor: product.priceMinor,
+        kind: o.kind,
+        productRef: o.productRef,
+        priceMinor: o.priceMinor,
         currency: 'USD',
-        gems: product.gems + product.bonusGems,
+        gems: o.gems,
         channel: 'minipay',
         rail: 'erc20',
         chainId: this.#o.chainId,
         tokenAddress: token.address,
         tokenSymbol: token.symbol,
         tokenDecimals: token.decimals,
-        amountUnits: amountUnitsFor(product.priceMinor, token.decimals),
+        amountUnits: amountUnitsFor(o.priceMinor, token.decimals),
         treasuryAddress: prepared.treasury,
         payerAddress: payer,
-        idempotencyKey: key,
+        idempotencyKey: o.idempotencyKey,
         createdAt: now,
         expiresAt: new Date(now.getTime() + this.#o.orderTtlSeconds * 1000),
         updatedAt: now,
@@ -155,10 +215,10 @@ export class PurchaseService {
     await tx.insert(purchaseEvents).values({
       orderId: order.id,
       type: 'created',
-      data: { sku: product.sku, tokenSymbol: token.symbol },
+      data: { ...o.event, tokenSymbol: token.symbol },
       createdAt: now,
     });
-    return this.#view(order);
+    return order;
   }
 
   /**
@@ -214,7 +274,7 @@ export class PurchaseService {
         this.#o.onEnqueueError?.(err);
       });
     }
-    return this.#view(order);
+    return this.#view(order, await this.#planOf(this.#db, order));
   }
 
   async get(playerId: string, orderId: string): Promise<PurchaseOrderView> {
@@ -223,7 +283,25 @@ export class PurchaseService {
       .from(purchaseOrders)
       .where(and(eq(purchaseOrders.id, orderId), eq(purchaseOrders.playerId, playerId)));
     if (order === undefined) throw new AppError('NOT_FOUND', 'Order not found');
-    return this.#view(order);
+    return this.#view(order, await this.#planOf(this.#db, order));
+  }
+
+  /** The pass a subscription order buys (plan versions are immutable). */
+  async #planOf(
+    db: Database | Transaction,
+    order: OrderRow,
+  ): Promise<PurchaseOrderView['plan'] | undefined> {
+    if (order.kind !== 'subscription') return undefined;
+    const [v] = await db
+      .select({ planId: planVersions.planId, periodDays: planVersions.periodDays })
+      .from(planVersions)
+      .where(eq(planVersions.id, order.productRef));
+    if (v === undefined || v.periodDays === null) return undefined;
+    return {
+      planId: v.planId,
+      planVersionId: order.productRef,
+      periodDays: v.periodDays,
+    };
   }
 
   async #payerOf(tx: Transaction, playerId: string): Promise<`0x${string}`> {
@@ -247,7 +325,7 @@ export class PurchaseService {
     return best.address.toLowerCase() as `0x${string}`;
   }
 
-  #view(o: OrderRow): PurchaseOrderView {
+  #view(o: OrderRow, plan?: PurchaseOrderView['plan']): PurchaseOrderView {
     if (
       o.chainId === null ||
       o.tokenAddress === null ||
@@ -270,6 +348,8 @@ export class PurchaseService {
         symbol: o.tokenSymbol,
         address: o.tokenAddress.toLowerCase() as `0x${string}`,
         decimals: o.tokenDecimals,
+        // From today's config, so the app sends the same fee currency the options list.
+        ...feeCurrencyOf(this.#o.tokens.all, o.tokenAddress),
       },
       to: o.treasuryAddress.toLowerCase() as `0x${string}`,
       amountUnits: toDecimalString(o.amountUnits),
@@ -277,6 +357,7 @@ export class PurchaseService {
       currency: 'USD',
       payer: o.payerAddress.toLowerCase() as `0x${string}`,
       ...(o.gems !== null && { gems: toDecimalString(o.gems) }),
+      ...(plan !== undefined && { plan }),
       txHash: (o.txHash?.toLowerCase() as `0x${string}` | undefined) ?? null,
       createdAt: o.createdAt.toISOString(),
       expiresAt: o.expiresAt.toISOString(),
@@ -284,4 +365,14 @@ export class PurchaseService {
       fulfilledAt: o.fulfilledAt?.toISOString() ?? null,
     };
   }
+}
+
+function feeCurrencyOf(
+  tokens: readonly PaymentTokenView[],
+  address: string,
+): { feeCurrency?: `0x${string}` } {
+  const t = tokens.find((x) => x.address.toLowerCase() === address.toLowerCase());
+  return t?.feeCurrency === undefined
+    ? {}
+    : { feeCurrency: t.feeCurrency.toLowerCase() as `0x${string}` };
 }

@@ -50,6 +50,8 @@ import { ProfileService } from './modules/profiles/profile.service.ts';
 import { profilesRouter } from './modules/profiles/profiles.routes.ts';
 import { ReportService } from './modules/profiles/report.service.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
+import { SubscriptionService } from './modules/subscriptions/subscription.service.ts';
+import { subscriptionRouter } from './modules/subscriptions/subscription.routes.ts';
 import { entitlementsRouter } from './modules/subscriptions/entitlements.routes.ts';
 
 export interface ApiDependencies {
@@ -266,6 +268,12 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     },
     ...clock,
   });
+  const subscriptions = new SubscriptionService({
+    db,
+    graceDays: config.SUBSCRIPTION_GRACE_DAYS,
+    maxQueuedPeriods: config.SUBSCRIPTION_MAX_QUEUED_PERIODS,
+    ...clock,
+  });
   const paymentChain = deps.paymentChain ?? viemReader;
   const paymentVerifier =
     config.TREASURY_ADDRESS === undefined || paymentChain === undefined
@@ -278,6 +286,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
           chain: paymentChain,
           tokens: paymentTokens,
           treasury: config.TREASURY_ADDRESS,
+          onSubscriptionChanged: (playerId) => entitlements.invalidate(playerId),
           ...clock,
         });
   const gamesService = new GamesService({
@@ -318,6 +327,14 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         db,
         sessions,
         service: purchases,
+        limiter,
+        limits: { purchasesPerMinute: config.PURCHASES_PER_MINUTE },
+      }),
+      subscriptionRouter({
+        db,
+        sessions,
+        subscriptions,
+        purchases,
         limiter,
         limits: { purchasesPerMinute: config.PURCHASES_PER_MINUTE },
       }),
@@ -402,10 +419,19 @@ export function createPaymentVerifier(input: {
   chain: PaymentChainReader;
   tokens: PaymentTokens;
   treasury: `0x${string}`;
+  /** Drops a player's cached entitlements once a pass is applied. */
+  onSubscriptionChanged?: (playerId: string) => Promise<void>;
   now?: () => Date;
 }): PaymentVerifier {
   const { config } = input;
   return new PaymentVerifier({
+    subscriptions: new SubscriptionService({
+      db: input.db,
+      graceDays: config.SUBSCRIPTION_GRACE_DAYS,
+      maxQueuedPeriods: config.SUBSCRIPTION_MAX_QUEUED_PERIODS,
+      ...(input.now && { now: input.now }),
+    }),
+    ...(input.onSubscriptionChanged && { onSubscriptionChanged: input.onSubscriptionChanged }),
     db: input.db,
     ledger: input.ledger,
     chain: input.chain,

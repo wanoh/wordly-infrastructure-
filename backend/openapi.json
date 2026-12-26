@@ -2612,6 +2612,32 @@
             "type": "string",
             "pattern": "^(?:0|[1-9][0-9]{0,77})$"
           },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "planId": {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "plus",
+                  "champion"
+                ]
+              },
+              "planVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "periodDays": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "planId",
+              "planVersionId",
+              "periodDays"
+            ]
+          },
           "txHash": {
             "type": [
               "string",
@@ -2700,6 +2726,490 @@
         },
         "required": [
           "txHash"
+        ],
+        "additionalProperties": false
+      },
+      "SubscriptionPlansResponse": {
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "planVersionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "planId": {
+                  "type": "string",
+                  "enum": [
+                    "explorer",
+                    "plus",
+                    "champion"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "priceMinor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "currency": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "USD"
+                  ]
+                },
+                "periodDays": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "purchasable": {
+                  "type": "boolean"
+                },
+                "features": {
+                  "type": "object",
+                  "properties": {
+                    "practice.daily_limit": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "rooms.create_daily_limit": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "stats.level": {
+                      "type": "string",
+                      "enum": [
+                        "basic",
+                        "advanced",
+                        "expanded"
+                      ]
+                    },
+                    "formats.allowed": {
+                      "type": "string",
+                      "enum": [
+                        "core",
+                        "expanded",
+                        "all"
+                      ]
+                    },
+                    "history.days": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "cosmetics.collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "standard",
+                          "plus",
+                          "premium"
+                        ]
+                      },
+                      "minItems": 1
+                    },
+                    "rooms.customization": {
+                      "type": "string",
+                      "enum": [
+                        "basic",
+                        "expanded",
+                        "advanced"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "practice.daily_limit",
+                    "rooms.create_daily_limit",
+                    "stats.level",
+                    "formats.allowed",
+                    "history.days",
+                    "cosmetics.collections",
+                    "rooms.customization"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "planVersionId",
+                "planId",
+                "name",
+                "rank",
+                "version",
+                "priceMinor",
+                "currency",
+                "periodDays",
+                "purchasable",
+                "features"
+              ]
+            }
+          }
+        },
+        "required": [
+          "plans"
+        ]
+      },
+      "MySubscriptionView": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "explorer",
+              "plus",
+              "champion"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "active",
+              "grace",
+              "expired",
+              "cancelled",
+              "refunded",
+              null
+            ]
+          },
+          "periodEnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "graceUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "queuedPeriods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "planId": {
+                  "type": "string",
+                  "enum": [
+                    "explorer",
+                    "plus",
+                    "champion"
+                  ]
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "purchase",
+                    "upgrade_conversion",
+                    "admin_grant"
+                  ]
+                }
+              },
+              "required": [
+                "planId",
+                "startsAt",
+                "endsAt",
+                "days",
+                "source"
+              ]
+            }
+          },
+          "remindersEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan",
+          "status",
+          "periodEnd",
+          "graceUntil",
+          "queuedPeriods",
+          "remindersEnabled"
+        ]
+      },
+      "SubscriptionCheckoutResponse": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "properties": {
+              "orderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gem_pack",
+                  "subscription"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "created",
+                  "submitted",
+                  "confirming",
+                  "paid",
+                  "fulfilled",
+                  "failed",
+                  "expired",
+                  "review",
+                  "refunded"
+                ]
+              },
+              "chainId": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "enum": [
+                      42220
+                    ]
+                  },
+                  {
+                    "type": "number",
+                    "enum": [
+                      11142220
+                    ]
+                  }
+                ]
+              },
+              "token": {
+                "type": "object",
+                "properties": {
+                  "symbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16
+                  },
+                  "address": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "decimals": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 36
+                  },
+                  "feeCurrency": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  }
+                },
+                "required": [
+                  "symbol",
+                  "address",
+                  "decimals"
+                ]
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              "amountUnits": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "priceMinor": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD"
+                ]
+              },
+              "payer": {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{40}$"
+              },
+              "gems": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,77})$"
+              },
+              "plan": {
+                "type": "object",
+                "properties": {
+                  "planId": {
+                    "type": "string",
+                    "enum": [
+                      "explorer",
+                      "plus",
+                      "champion"
+                    ]
+                  },
+                  "planVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "periodDays": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "planId",
+                  "planVersionId",
+                  "periodDays"
+                ]
+              },
+              "txHash": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^0x[0-9a-fA-F]{64}$"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "paidAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "fulfilledAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "orderId",
+              "kind",
+              "status",
+              "chainId",
+              "token",
+              "to",
+              "amountUnits",
+              "priceMinor",
+              "currency",
+              "payer",
+              "txHash",
+              "createdAt",
+              "expiresAt",
+              "paidAt",
+              "fulfilledAt"
+            ]
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "effect": {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "stack",
+                  "upgrade",
+                  "downgrade"
+                ]
+              },
+              "planId": {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "plus",
+                  "champion"
+                ]
+              },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "convertedDays": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "effect",
+              "planId",
+              "startsAt",
+              "endsAt",
+              "convertedDays"
+            ]
+          }
+        },
+        "required": [
+          "order",
+          "preview"
+        ]
+      },
+      "SubscriptionCheckoutRequest": {
+        "type": "object",
+        "properties": {
+          "planVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokenSymbol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "planVersionId",
+          "tokenSymbol"
         ],
         "additionalProperties": false
       }
@@ -5348,6 +5858,189 @@
           },
           "404": {
             "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/plans": {
+      "get": {
+        "tags": [
+          "subscriptions"
+        ],
+        "summary": "Current version of every plan, with features and price (public)",
+        "description": "purchasable is false for Explorer and for versions without a price yet (D-04).",
+        "responses": {
+          "200": {
+            "description": "Plans by rank",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlansResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/me": {
+      "get": {
+        "tags": [
+          "subscriptions"
+        ],
+        "summary": "My pass: plan in force, dates, queued periods",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "My pass",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MySubscriptionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/checkout": {
+      "post": {
+        "tags": [
+          "subscriptions"
+        ],
+        "summary": "Quote a pass order and preview what it will do (new, stack, upgrade, downgrade)",
+        "description": "MiniPay only. The order is paid like a gem pack (POST /v1/purchases/{orderId}/submit); the period is applied when the payment is confirmed, with the preview recomputed then.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Same key replays the first order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionCheckoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order and preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionCheckoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (token not accepted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin, not MiniPay, or no MiniPay wallet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND (pass not on sale)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFLICT (queue_full), IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CHAIN_UNAVAILABLE (payments unavailable; try again later)",
             "content": {
               "application/json": {
                 "schema": {

@@ -9,7 +9,13 @@ import {
 } from '@wordplay/schemas';
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
-import { planFeatures, planVersions, subscriptions, usageCounters } from '../../db/schema/index.ts';
+import {
+  planFeatures,
+  planVersions,
+  subscriptionPeriods,
+  subscriptions,
+  usageCounters,
+} from '../../db/schema/index.ts';
 import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { nextResetAt, puzzleDateFor } from '../games/daily-time.ts';
@@ -190,11 +196,20 @@ export class EntitlementsService implements Entitlements {
       .where(
         and(
           eq(subscriptions.playerId, playerId),
-          inArray(subscriptions.status, ['active', 'grace']),
+          // `pending` counts only as a queued, paid pass (it has a period) whose start has
+          // come before the lifecycle job ran; an unpaid pending row never grants.
+          or(
+            inArray(subscriptions.status, ['active', 'grace']),
+            and(
+              eq(subscriptions.status, 'pending'),
+              sql`exists (select 1 from ${subscriptionPeriods} where ${subscriptionPeriods.subscriptionId} = ${subscriptions.id})`,
+            ),
+          ),
           lte(subscriptions.periodStart, now),
           gt(liveUntil, now),
         ),
       )
+      .orderBy(desc(subscriptions.periodStart))
       .limit(1);
 
     const versionIds = live ? [explorer.id, live.planVersionId] : [explorer.id];

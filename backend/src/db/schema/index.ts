@@ -7,3 +7,4 @@ export * from './matches.ts';
 export * from './economy.ts';
 export * from './inventory.ts';
 export * from './payments.ts';
+export * from './subscriptions.ts';
