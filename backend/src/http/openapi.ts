@@ -1,5 +1,9 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
+  AchievementsResponse,
+  MyAchievementsResponse,
+  OnchainPublishView,
+  SetOnchainConsentRequest,
   AuthSessionResponse,
   BuyCosmeticResponse,
   CreatePurchaseRequest,
@@ -800,6 +804,57 @@ export function buildOpenApiDocument(): OpenApiDocument {
       400: errorResponse('VALIDATION_FAILED (item does not fit the slot)'),
       401: unauthenticated,
       403: errorResponse('FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED'),
+    },
+  });
+
+  // Achievements and on-chain publishing (General PRD §12, Backend PRD §12) --------------
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/achievements',
+    tags: ['achievements'],
+    summary: 'The active achievement catalogue',
+    responses: {
+      200: {
+        description: 'Catalogue',
+        content: json(AchievementsResponse.meta({ id: 'AchievementsResponse' })),
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/v1/me/achievements',
+    tags: ['achievements'],
+    summary: 'My awards, each with its attestation status, and my on-chain publishing state',
+    ...authed,
+    responses: {
+      200: {
+        description: 'My achievements',
+        content: json(MyAchievementsResponse.meta({ id: 'MyAchievementsResponse' })),
+      },
+      401: unauthenticated,
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/v1/me/consents/onchain',
+    tags: ['achievements'],
+    summary: 'Opt in to (or out of) publishing my achievements on Celo',
+    description:
+      'Opt-in publishes eligible awards under a keyed pseudonym (and the verified wallet, when there is one). On-chain records are public and permanent: opting out stops new ones only.',
+    ...authed,
+    ...writeParams,
+    request: {
+      body: {
+        required: true,
+        content: json(SetOnchainConsentRequest.meta({ id: 'SetOnchainConsentRequest' })),
+      },
+    },
+    responses: {
+      200: { description: 'Publishing state after the change', content: json(OnchainPublishView) },
+      401: unauthenticated,
+      403: errorResponse('FORBIDDEN (CSRF/origin)'),
     },
   });
 

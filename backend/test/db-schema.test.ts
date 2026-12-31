@@ -17,6 +17,8 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_ROLES,
   ROOM_STATUSES,
+  ACHIEVEMENT_PERIODS,
+  ATTESTATION_STATUSES,
 } from '@wordplay/schemas';
 import { getTableName, is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
@@ -31,6 +33,9 @@ describe('db schema', () => {
       .map((table) => getTableName(table))
       .sort();
     expect(tables).toEqual([
+      'achievement_attestations',
+      'achievement_rules',
+      'achievements',
       'audit_logs',
       'auth_identities',
       'chain_events',
@@ -57,6 +62,7 @@ describe('db schema', () => {
       'payment_scan_cursors',
       'plan_features',
       'plan_versions',
+      'player_achievements',
       'player_inventory',
       'player_profiles',
       'player_stats',
@@ -100,6 +106,11 @@ describe('db schema', () => {
     expect([...schema.DB_GEM_ACTOR_TYPES]).toEqual([...GEM_ACTOR_TYPES]);
     expect([...schema.DB_REWARD_BUCKETS]).toEqual([...REWARD_BUCKETS]);
     expect([...schema.DB_REWARD_PERIODS]).toEqual([...REWARD_PERIODS]);
+  });
+
+  it('mirrors the achievement enums of @wordplay/schemas', () => {
+    expect([...schema.DB_ACHIEVEMENT_PERIODS]).toEqual([...ACHIEVEMENT_PERIODS]);
+    expect([...schema.DB_ATTESTATION_STATUSES]).toEqual([...ATTESTATION_STATUSES]);
   });
 
   it('mirrors the cosmetic enums of @wordplay/schemas', () => {

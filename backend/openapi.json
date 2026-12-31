@@ -2481,6 +2481,212 @@
         ],
         "additionalProperties": false
       },
+      "AchievementsResponse": {
+        "type": "object",
+        "properties": {
+          "achievements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AchievementView"
+            }
+          }
+        },
+        "required": [
+          "achievements"
+        ]
+      },
+      "AchievementView": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "onchainEligible": {
+            "type": "boolean"
+          },
+          "repeatable": {
+            "type": "boolean"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "none",
+              "season",
+              "month"
+            ]
+          },
+          "cosmeticSku": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "icon",
+          "onchainEligible",
+          "repeatable",
+          "period",
+          "cosmeticSku"
+        ]
+      },
+      "MyAchievementsResponse": {
+        "type": "object",
+        "properties": {
+          "achievements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "periodKey": {
+                  "type": "string",
+                  "pattern": "^\\d{1,20}$/u"
+                },
+                "awardedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "attestation": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "submitted",
+                        "confirmed",
+                        "failed",
+                        "revoked",
+                        "skipped"
+                      ]
+                    },
+                    "claimId": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    "chainId": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "enum": [
+                            42220
+                          ]
+                        },
+                        {
+                          "type": "number",
+                          "enum": [
+                            11142220
+                          ]
+                        }
+                      ]
+                    },
+                    "txHash": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    "includesWallet": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "claimId",
+                    "chainId",
+                    "txHash",
+                    "includesWallet"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "periodKey",
+                "awardedAt",
+                "attestation"
+              ]
+            }
+          },
+          "onchain": {
+            "$ref": "#/components/schemas/OnchainPublishView"
+          }
+        },
+        "required": [
+          "achievements",
+          "onchain"
+        ]
+      },
+      "OnchainPublishView": {
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          },
+          "grantedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "attestationsEnabled": {
+            "type": "boolean"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "eligibleFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "includesWallet": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted",
+          "grantedAt",
+          "attestationsEnabled",
+          "eligible",
+          "eligibleFrom",
+          "includesWallet"
+        ]
+      },
+      "SetOnchainConsentRequest": {
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted"
+        ]
+      },
       "PaymentOptionsResponse": {
         "type": "object",
         "properties": {
@@ -5738,6 +5944,128 @@
           },
           "403": {
             "description": "FORBIDDEN (CSRF/origin), ITEM_NOT_OWNED or ENTITLEMENT_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/achievements": {
+      "get": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "The active achievement catalogue",
+        "responses": {
+          "200": {
+            "description": "Catalogue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/achievements": {
+      "get": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "My awards, each with its attestation status, and my on-chain publishing state",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "My achievements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAchievementsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/consents/onchain": {
+      "put": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "Opt in to (or out of) publishing my achievements on Celo",
+        "description": "Opt-in publishes eligible awards under a keyed pseudonym (and the verified wallet, when there is one). On-chain records are public and permanent: opting out stops new ones only.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF token from SessionView.csrfToken (equals the wp_csrf cookie)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOnchainConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Publishing state after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnchainPublishView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (CSRF/origin)",
             "content": {
               "application/json": {
                 "schema": {

@@ -15,6 +15,7 @@ export const MAINTENANCE_JOBS = {
   paymentsReconcile: 'payments.reconcile',
   subscriptionsLifecycle: 'subscriptions.lifecycle',
   relayerMonitor: 'relayer.monitor',
+  achievementsAttest: 'achievements.attest',
 } as const;
 
 export interface MaintenanceOptions {
@@ -39,6 +40,9 @@ export interface MaintenanceOptions {
   /** Pass transitions, reminders, cache drop and unequip (Backend PRD §11); unset = off. */
   runSubscriptionLifecycle?: () => Promise<Record<string, number>>;
   subscriptionLifecycleEveryMs?: number;
+  /** Attestation settle/queue/send pass (Backend PRD §12); unset = off. */
+  processAttestations?: () => Promise<Record<string, number>>;
+  attestationEveryMs?: number;
   /** Relayer tx monitor and balance alert (Backend PRD §13); unset when no relayer. */
   monitorRelayer?: () => Promise<Record<string, number | string>>;
   relayerMonitorEveryMs?: number;
@@ -100,6 +104,19 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
       { every: options.subscriptionLifecycleEveryMs ?? 3_600_000 },
       {
         name: MAINTENANCE_JOBS.subscriptionsLifecycle,
+        opts: { removeOnComplete: 100, removeOnFail: 500 },
+      },
+    );
+  }
+
+  if (options.processAttestations === undefined) {
+    await queue.removeJobScheduler(MAINTENANCE_JOBS.achievementsAttest);
+  } else {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.achievementsAttest,
+      { every: options.attestationEveryMs ?? 60_000 },
+      {
+        name: MAINTENANCE_JOBS.achievementsAttest,
         opts: { removeOnComplete: 100, removeOnFail: 500 },
       },
     );
@@ -188,6 +205,14 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
           const result = (await options.runSubscriptionLifecycle?.()) ?? {};
           if (Object.values(result).some((n) => n > 0)) {
             logger.info(result, 'subscription lifecycle');
+          }
+          return result;
+        }
+        case MAINTENANCE_JOBS.achievementsAttest: {
+          const result = (await options.processAttestations?.()) ?? {};
+          if (Object.values(result).some((n) => n > 0)) logger.info(result, 'attestations');
+          if ((result['budgetBlocked'] ?? 0) > 0) {
+            logger.warn('attestations waiting: relayer daily budget reached');
           }
           return result;
         }

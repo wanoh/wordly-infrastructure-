@@ -182,3 +182,27 @@ backend signs its own KMS requests (SigV4).
 6. To rotate the key: create the new key, give the new address the role, switch
    `RELAYER_KMS_KEY_ID`, then revoke the old address's role and disable the old key (§4).
    Wait until `chain_transactions` has no `pending` rows from the old address first.
+
+## 8. Turning on attestations
+
+Attestations stay off until every step below is done, in this order.
+
+1. Finish §7, so the relayer runs and holds `ATTESTER_ROLE`.
+2. Run `pnpm --filter backend seed:all` in the environment. This seeds the achievements
+   catalogue.
+3. From the curator account, call `defineAchievement` for each achievement where
+   `achievements.onchain_eligible = true`. The id must be `keccak256` of the key's UTF-8
+   bytes. It is stored as `achievements.onchain_id`, so read it from there. An attestation
+   for an undefined or inactive id makes the whole batch revert. The backend then retries
+   that batch and marks it `failed` after `ATTESTATION_MAX_ATTEMPTS` tries.
+4. Set the feature flag `attestations.enabled` to `true`. Players who opted in and are
+   eligible are queued on the next `achievements.attest` run (every
+   `ATTESTATION_PROCESS_SECONDS`).
+5. Watch these:
+   - `warn 'attestations waiting: relayer daily budget reached'`;
+   - rows in `achievement_attestations` with `status = 'failed'`; `last_error` holds the
+     reason.
+
+To stop new attestations, set the flag to `false`. Rows already sent still settle. For an
+emergency stop, pause the registry (§2). To revoke a claim, follow §3; the indexer then
+marks the row `revoked`.

@@ -154,6 +154,12 @@ export const EnvSchema = z
     RELAYER_FEE_BUMP_PERCENT: z.coerce.number().int().min(10).max(200).default(20),
     RELAYER_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     RELAYER_MONITOR_SECONDS: z.coerce.number().int().min(5).default(30),
+    /** Without a verified wallet, a player may publish achievements after N days (PRD §12). */
+    ATTESTATION_MIN_ACCOUNT_AGE_DAYS: z.coerce.number().int().min(0).max(365).default(7),
+    /** `achievements.attest` job interval: settle, queue and send attestations. */
+    ATTESTATION_PROCESS_SECONDS: z.coerce.number().int().min(10).default(60),
+    /** Sends of one attestation before it is `failed` (ops can re-queue it). */
+    ATTESTATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     /** Chain indexer (Backend PRD §13). Seconds between polls once caught up. */
     INDEXER_POLL_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
     /** Most blocks per `getLogs` range (the PRD caps it at 2 000). */

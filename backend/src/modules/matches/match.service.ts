@@ -27,6 +27,7 @@ import { AppError } from '../../http/errors.ts';
 import type { Database, Transaction } from '../../infra/db.ts';
 import { uuidv7 } from '../../lib/uuid.ts';
 import { puzzleDateFor } from '../games/daily-time.ts';
+import type { AchievementService } from '../achievements/achievement.service.ts';
 import type { RewardService } from '../economy/rewards.service.ts';
 import type { GameSessionService } from '../games/game-session.service.ts';
 import { pickPracticeWord, practiceExcludedDates } from '../games/practice.ts';
@@ -89,6 +90,8 @@ export interface MatchServiceOptions {
   onTimerError?: (err: unknown) => void;
   /** H2H win rewards, granted in the completing transaction (Backend PRD §9). */
   rewards?: Pick<RewardService, 'forMatch'>;
+  /** Achievements earned by a qualifying H2H win, in the same transaction (PRD §12). */
+  achievements?: Pick<AchievementService, 'onMatch'>;
   now?: () => Date;
 }
 
@@ -560,6 +563,15 @@ export class MatchService {
       startedAt: match.startsAt,
       endedAt,
       puzzleDate: puzzleDateFor(endedAt, this.#o.dailyTimeZone),
+      players: ranked.map((r) => ({
+        playerId: r.playerId,
+        rank: r.rank,
+        status: r.status,
+        attemptsUsed: r.attempts,
+      })),
+    });
+    await this.#o.achievements?.onMatch(tx, {
+      matchId: match.id,
       players: ranked.map((r) => ({
         playerId: r.playerId,
         rank: r.rank,
