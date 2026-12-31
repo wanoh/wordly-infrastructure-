@@ -6,13 +6,14 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
-import { citext, idColumn } from './columns.ts';
+import { citext, idColumn, sqlList } from './columns.ts';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -65,4 +66,56 @@ export const indexerCursors = pgTable(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.chainId, t.stream] })],
+);
+
+export const CHAIN_TX_STATUSES = ['pending', 'mined', 'confirmed', 'failed', 'replaced'] as const;
+export const CHAIN_TX_PURPOSES = ['attest_batch'] as const;
+const wei = (name: string) => numeric(name, { precision: 78, scale: 0, mode: 'bigint' });
+
+/**
+ * Every transaction the relayer signs (Backend PRD §4.7, §13). One row per broadcast: a
+ * fee bump is a new row with the same nonce, and the losers become `replaced` once one of
+ * them is mined. Beyond the PRD columns: the fee caps used (`max_cost_wei` = gas limit ×
+ * max fee, reserved against the daily budget), the actual `fee_wei` once mined, and the
+ * block. `payload` holds what was sent (e.g. claim ids), never personal data.
+ */
+export const chainTransactions = pgTable(
+  'chain_transactions',
+  {
+    id: idColumn(),
+    chainId: integer('chain_id').notNull(),
+    purpose: text('purpose', { enum: CHAIN_TX_PURPOSES }).notNull(),
+    fromAddress: citext('from_address').notNull(),
+    toAddress: citext('to_address').notNull(),
+    nonce: integer('nonce').notNull(),
+    txHash: citext('tx_hash').notNull(),
+    status: text('status', { enum: CHAIN_TX_STATUSES }).notNull().default('pending'),
+    payload: jsonb('payload').notNull().default({}),
+    gasLimit: wei('gas_limit').notNull(),
+    maxFeePerGas: wei('max_fee_per_gas').notNull(),
+    maxPriorityFeePerGas: wei('max_priority_fee_per_gas').notNull(),
+    maxCostWei: wei('max_cost_wei').notNull(),
+    feeWei: wei('fee_wei'),
+    blockNumber: bigint('block_number', { mode: 'bigint' }),
+    /** Broadcasts of this nonce so far (1 for the first, +1 per fee bump). */
+    attempts: integer('attempts').notNull().default(1),
+    lastError: text('last_error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('chain_transactions_tx_key').on(t.chainId, t.txHash),
+    index('chain_transactions_nonce_idx').on(t.chainId, t.fromAddress, t.nonce),
+    index('chain_transactions_open_idx')
+      .on(t.chainId, t.status, t.createdAt)
+      .where(sql`${t.status} in ('pending', 'mined')`),
+    index('chain_transactions_created_idx').on(t.chainId, t.fromAddress, t.createdAt),
+    check('chain_transactions_status_check', sql.raw(`status in (${sqlList(CHAIN_TX_STATUSES)})`)),
+    check(
+      'chain_transactions_purpose_check',
+      sql.raw(`purpose in (${sqlList(CHAIN_TX_PURPOSES)})`),
+    ),
+    check('chain_transactions_tx_hash_format', sql`${t.txHash}::text ~ '^0x[0-9a-f]{64}$'`),
+    check('chain_transactions_nonce_check', sql`${t.nonce} >= 0`),
+  ],
 );

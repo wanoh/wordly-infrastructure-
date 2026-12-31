@@ -31,6 +31,10 @@ const safeMock = JSON.parse(
   readFileSync(new URL('../fixtures/mock-safe.json', import.meta.url), 'utf8'),
 ) as { abi: Abi; bytecode: Hex };
 
+const registryFixture = JSON.parse(
+  readFileSync(new URL('../fixtures/achievement-registry.json', import.meta.url), 'utf8'),
+) as { abi: Abi; bytecode: Hex };
+
 const MOCK_ABI = [
   {
     type: 'function',
@@ -66,6 +70,19 @@ export interface LocalChain {
   transfer(token: Address, from: Address, to: Address, value: bigint): Promise<Hex>;
   /** Mines `blocks` empty blocks (for confirmations). */
   mine(blocks: number): Promise<void>;
+  /**
+   * The real AchievementRegistry (`test/fixtures/achievement-registry.json`): `attester`
+   * holds ATTESTER_ROLE, the deployer every other role; `achievements` are defined active.
+   */
+  deployRegistry(attester: Address, achievements: readonly Hex[]): Promise<Address>;
+  /** Pauses the registry (deployer is a pauser). */
+  pauseRegistry(registry: Address): Promise<void>;
+  /** `hardhat_setBalance`. */
+  setBalance(address: Address, wei: bigint): Promise<void>;
+  /** `evm_setAutomine`: off keeps sent transactions pending until `mine`. */
+  setAutomine(enabled: boolean): Promise<void>;
+  /** `hardhat_dropTransaction`: the node forgets a pending transaction. */
+  dropTransaction(hash: Hex): Promise<void>;
   /** `evm_snapshot`: the id to revert to. */
   snapshot(): Promise<Hex>;
   /** `evm_revert`: drops every block after the snapshot (then mine to fork the chain). */
@@ -187,6 +204,48 @@ export async function startLocalChain(timeoutMs = 120_000): Promise<LocalChain> 
     },
     async mine(blocks) {
       await test.mine({ blocks });
+    },
+    async deployRegistry(attester, achievements) {
+      const hash = await wallet.deployContract({
+        account: deployer,
+        abi: registryFixture.abi,
+        bytecode: registryFixture.bytecode,
+        args: [deployer, deployer, attester, deployer, [deployer]],
+      });
+      const receipt = await pub.waitForTransactionReceipt({ hash });
+      if (receipt.contractAddress == null) throw new Error('AchievementRegistry deploy failed');
+      const registry = receipt.contractAddress.toLowerCase() as Address;
+      for (const id of achievements) {
+        await mined(
+          await wallet.writeContract({
+            account: deployer,
+            address: registry,
+            abi: registryFixture.abi,
+            functionName: 'defineAchievement',
+            args: [id, 'ipfs://test.json', true],
+          }),
+        );
+      }
+      return registry;
+    },
+    async pauseRegistry(registry) {
+      await mined(
+        await wallet.writeContract({
+          account: deployer,
+          address: registry,
+          abi: registryFixture.abi,
+          functionName: 'pause',
+        }),
+      );
+    },
+    async setBalance(address, wei) {
+      await test.setBalance({ address, value: wei });
+    },
+    async setAutomine(enabled) {
+      await test.setAutomine(enabled);
+    },
+    async dropTransaction(hash) {
+      await test.dropTransaction({ hash });
     },
     snapshot: () => test.snapshot(),
     async revert(id) {

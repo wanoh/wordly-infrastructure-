@@ -134,6 +134,13 @@
       "when": 1798715824031,
       "tag": "0018_chain_indexer",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798719306289,
+      "tag": "0019_relayer_transactions",
+      "breakpoints": true
     }
   ]
 }

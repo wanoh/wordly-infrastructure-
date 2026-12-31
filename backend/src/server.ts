@@ -15,6 +15,7 @@ import type { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { createChainReader } from './infra/chain.ts';
 import { ChainIndexer, runIndexer } from './modules/blockchain/indexer.ts';
 import { indexerStreams } from './modules/blockchain/streams.ts';
+import { createRelayer } from './modules/blockchain/relayer-factory.ts';
 import { startPaymentWorker } from './jobs/payment-verifications.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { runSubscriptionLifecycle } from './modules/subscriptions/lifecycle.ts';
@@ -173,6 +174,14 @@ async function startJobs(
   // BullMQ blocks on Redis and must retry forever, unlike the API's fail-fast client.
   const connection = { url: config.REDIS_URL, maxRetriesPerRequest: null };
   const payments = deps.payments;
+  const relayer = await createRelayer(config, db, logger).catch((err: unknown) => {
+    // Never log the error itself: it could carry KMS or RPC details.
+    logger.error(
+      { errName: err instanceof Error ? err.name : 'unknown' },
+      'relayer unavailable (signer failed to start)',
+    );
+    return undefined;
+  });
   const maintenance = await startMaintenance({
     connection,
     db,
@@ -194,6 +203,13 @@ async function startJobs(
         },
       }),
     subscriptionLifecycleEveryMs: config.SUBSCRIPTION_LIFECYCLE_SWEEP_SECONDS * 1000,
+    ...(relayer && {
+      monitorRelayer: async () => {
+        const r = await relayer.relayer.monitor();
+        return { ...r, balanceWei: String(r.balanceWei) };
+      },
+      relayerMonitorEveryMs: config.RELAYER_MONITOR_SECONDS * 1000,
+    }),
     ...(payments && {
       reconcilePayments: async () => ({ ...(await payments.reconcile()) }),
       reconcileEveryMs: config.PAYMENT_RECONCILE_SECONDS * 1000,
