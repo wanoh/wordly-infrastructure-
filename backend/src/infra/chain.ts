@@ -10,6 +10,7 @@ import {
   parseAbi,
   parseAbiItem,
   TransactionReceiptNotFoundError,
+  type AbiEvent,
   type Address,
   type Hex,
 } from 'viem';
@@ -63,8 +64,38 @@ export interface TreasuryReader {
   treasuryInfo(address: Address): Promise<TreasuryInfo>;
 }
 
+/** A decoded contract log, as the indexer stores it (Backend PRD §13). */
+export interface IndexedLog {
+  address: Address;
+  blockNumber: bigint;
+  blockHash: Hex;
+  txHash: Hex;
+  logIndex: number;
+  eventName: string;
+  args: Readonly<Record<string, unknown>>;
+}
+
+/** What the chain indexer reads. */
+export interface IndexerReader {
+  blockNumber(): Promise<bigint>;
+  /** Hash of the canonical block at this height now. */
+  blockHash(blockNumber: bigint): Promise<Hex>;
+  /**
+   * Logs of `events` emitted by `address` in `[fromBlock, toBlock]`, decoded. With `args`
+   * (indexed-argument filter) `events` must hold exactly one event.
+   */
+  logs(input: {
+    address: readonly Address[];
+    events: readonly AbiEvent[];
+    args?: Readonly<Record<string, unknown>>;
+    fromBlock: bigint;
+    toBlock: bigint;
+  }): Promise<IndexedLog[]>;
+}
+
 /** Read-only chain access the API needs (wallet proofs, payment tokens, payments). */
-export interface ChainReader extends PaymentChainReader, TokenReader, TreasuryReader {}
+export interface ChainReader
+  extends PaymentChainReader, TokenReader, TreasuryReader, IndexerReader {}
 
 /** Safe singleton reads (safe-global/safe-deployments v1.4.1 ABI; same in 1.3.0). */
 const SAFE_ABI = parseAbi([
@@ -150,6 +181,42 @@ export function createChainReader(options: {
         from: l.args.from,
         to: l.args.to,
         value: l.args.value,
+      }));
+    },
+    async blockHash(blockNumber) {
+      const block = await client.getBlock({ blockNumber });
+      return block.hash;
+    },
+    async logs({ address, events, args, fromBlock, toBlock }) {
+      const [single] = events;
+      if (args !== undefined && (single === undefined || events.length !== 1)) {
+        throw new Error('an args filter needs exactly one event');
+      }
+      const logs =
+        args === undefined || single === undefined
+          ? await client.getLogs({
+              address: [...address],
+              events,
+              fromBlock,
+              toBlock,
+              strict: true,
+            })
+          : await client.getLogs({
+              address: [...address],
+              event: single,
+              args: args as never,
+              fromBlock,
+              toBlock,
+              strict: true,
+            });
+      return logs.map((l) => ({
+        address: l.address,
+        blockNumber: l.blockNumber,
+        blockHash: l.blockHash,
+        txHash: l.transactionHash,
+        logIndex: l.logIndex,
+        eventName: l.eventName,
+        args: l.args as Record<string, unknown>,
       }));
     },
     async treasuryInfo(address) {

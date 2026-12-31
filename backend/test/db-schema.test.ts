@@ -33,6 +33,7 @@ describe('db schema', () => {
     expect(tables).toEqual([
       'audit_logs',
       'auth_identities',
+      'chain_events',
       'consents',
       'cosmetic_items',
       'daily_challenges',
@@ -47,6 +48,7 @@ describe('db schema', () => {
       'gem_transactions',
       'guesses',
       'idempotency_records',
+      'indexer_cursors',
       'match_events',
       'match_players',
       'matches',

@@ -13,6 +13,8 @@ import { InventoryService } from './modules/inventory/inventory.service.ts';
 import { PaymentTokens, treasuryRequirement } from './modules/payments/payment-tokens.ts';
 import type { PaymentVerifier } from './modules/payments/payment-verifier.ts';
 import { createChainReader } from './infra/chain.ts';
+import { ChainIndexer, runIndexer } from './modules/blockchain/indexer.ts';
+import { indexerStreams } from './modules/blockchain/streams.ts';
 import { startPaymentWorker } from './jobs/payment-verifications.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { runSubscriptionLifecycle } from './modules/subscriptions/lifecycle.ts';
@@ -98,11 +100,18 @@ async function startApi(config: Config, logger: Logger): Promise<void> {
       })
     : undefined;
 
+  const inProcessIndexer = config.INDEXER_IN_API
+    ? startChainIndexer(config, db, logger)
+    : undefined;
+
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     // Socket.IO's close also closes the HTTP server.
     void realtime.close().then(() => {
-      void Promise.allSettled([inProcessWorker?.then((jobs) => jobs?.close())])
+      void Promise.allSettled([
+        inProcessWorker?.then((jobs) => jobs?.close()),
+        inProcessIndexer?.stop(),
+      ])
         .then(() => api.close())
         .then(() => Promise.allSettled([pool.end(), redis.quit(), subscriber.quit()]))
         .then(() => process.exit(0));
@@ -334,6 +343,71 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
   process.once('SIGINT', shutdown);
 }
 
+/**
+ * The chain indexer (Backend PRD §13) over the configured streams; `undefined` (logged)
+ * when nothing is configured to index.
+ */
+function startChainIndexer(
+  config: Config,
+  db: Database,
+  logger: Logger,
+): { stop(): Promise<void> } | undefined {
+  if (config.CHAIN_RPC_URL === undefined) return undefined;
+  const streams = indexerStreams({
+    chainId: config.CHAIN_ID,
+    walletProof: config.WALLET_PROOF_ADDRESS,
+    achievementRegistry: config.ACHIEVEMENT_REGISTRY_ADDRESS,
+    treasury: config.TREASURY_ADDRESS,
+    tokens: (config.PAYMENT_TOKENS_JSON[String(config.CHAIN_ID)] ?? []).map((t) => t.address),
+    startBlock: config.INDEXER_START_BLOCK,
+  });
+  if (streams.length === 0) {
+    logger.warn('indexer: no contract or treasury address configured; nothing to index');
+    return undefined;
+  }
+  const reader = createChainReader({
+    chainId: config.CHAIN_ID,
+    rpcUrl: config.CHAIN_RPC_URL,
+    fallbackRpcUrl: config.CHAIN_RPC_URL_FALLBACK,
+  });
+  const indexer = new ChainIndexer({
+    db,
+    reader,
+    chainId: config.CHAIN_ID,
+    streams,
+    confirmations: config.PAYMENT_CONFIRMATIONS,
+    blockRange: config.INDEXER_BLOCK_RANGE,
+    reorgDepth: config.INDEXER_REORG_DEPTH,
+  });
+  logger.info({ streams: streams.map((s) => s.name) }, 'indexer started');
+  return runIndexer({
+    indexer,
+    pollMs: config.INDEXER_POLL_SECONDS * 1000,
+    lagAlertBlocks: config.INDEXER_LAG_ALERT_BLOCKS,
+    logger,
+  });
+}
+
+async function startIndexer(config: Config, logger: Logger): Promise<void> {
+  const { pool, db } = createDatabase(config.DATABASE_URL);
+  const running = startChainIndexer(config, db, logger);
+  if (running === undefined) {
+    logger.fatal('indexer has nothing to index (set WALLET_PROOF_ADDRESS, …)');
+    await pool.end();
+    process.exit(1);
+  }
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'shutting down');
+    void running
+      .stop()
+      .then(() => pool.end())
+      .then(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+
 async function main(): Promise<void> {
   let config: Config;
   try {
@@ -355,9 +429,8 @@ async function main(): Promise<void> {
       await startWorker(config, logger);
       return;
     case 'indexer':
-      // The chain indexer arrives in M7.
-      logger.fatal({ processType: config.PROCESS_TYPE }, 'process type not implemented yet');
-      process.exit(1);
+      await startIndexer(config, logger);
+      return;
   }
 }
 
