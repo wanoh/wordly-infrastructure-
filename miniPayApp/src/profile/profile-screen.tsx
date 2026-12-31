@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type messages from '../../messages/en.json';
+import { AchievementsSection } from '../achievements/achievements-section';
+import type { AchievementsLabels } from '../achievements/model';
 import { usePlayer, useProfile } from '../data/profile';
 import { segmentAt } from '../lib/path-segment';
 
@@ -14,6 +16,8 @@ type ProfileLabels = (typeof messages)['profile'];
 export interface ProfileScreenLabels {
   title: string;
   profile: ProfileLabels;
+  /** Own profile only. */
+  achievements?: AchievementsLabels;
 }
 
 function Card({
@@ -70,8 +74,14 @@ function Failure({
   );
 }
 
-/** `/profile`: the player's own profile (General PRD §6.6). Stats arrive with M3-5/M3-6. */
-export function OwnProfileScreen({ labels }: { labels: ProfileScreenLabels }) {
+/** `/profile`: the player's own profile (General PRD §6.6) and achievements (§13). */
+export function OwnProfileScreen({
+  labels,
+  locale,
+}: {
+  labels: ProfileScreenLabels;
+  locale: string;
+}) {
   const profile = useProfile();
   const t = labels.profile;
   if (profile.isError) {
@@ -93,17 +103,23 @@ export function OwnProfileScreen({ labels }: { labels: ProfileScreenLabels }) {
     );
   const p = profile.data;
   return (
-    <Card
-      handle={p.handle}
-      nickname={p.nickname}
-      bio={p.bio}
-      isPublic={p.visibility === 'public'}
-      labels={t}
-    >
-      <Link href="/settings" className={buttonClasses({ variant: 'secondary', className: 'mt-2' })}>
-        {t.edit}
-      </Link>
-    </Card>
+    <div className="flex flex-col gap-8">
+      <Card
+        handle={p.handle}
+        nickname={p.nickname}
+        bio={p.bio}
+        isPublic={p.visibility === 'public'}
+        labels={t}
+      >
+        <Link
+          href="/settings"
+          className={buttonClasses({ variant: 'secondary', className: 'mt-2' })}
+        >
+          {t.edit}
+        </Link>
+      </Card>
+      {labels.achievements && <AchievementsSection labels={labels.achievements} locale={locale} />}
+    </div>
   );
 }
 

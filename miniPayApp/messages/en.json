@@ -655,5 +655,46 @@
       "no_pass": "There's no paid pass to refund.",
       "unknown": "Something went wrong. Try again."
     }
+  },
+  "achievements": {
+    "title": "Achievements",
+    "summary": "{earned} of {total} earned",
+    "earnedOn": "Earned {date}",
+    "locked": "Not earned yet",
+    "unlocksBadge": "Unlocks a profile badge",
+    "empty": "Play the daily puzzle or a head-to-head match to earn your first achievement.",
+    "loadError": "We couldn't load your achievements.",
+    "retry": "Try again",
+    "loading": "Loading…",
+    "viewTransaction": "View on the block explorer",
+    "status": {
+      "queued": "Waiting to be published on Celo",
+      "submitted": "Publishing on Celo…",
+      "confirmed": "Published on Celo",
+      "failed": "Couldn't be published on Celo",
+      "revoked": "Withdrawn on Celo by Wordplay",
+      "skipped": "Not published on Celo"
+    },
+    "onchain": {
+      "title": "Publish on Celo",
+      "switch": "Publish my achievements on Celo",
+      "off": "Off. Your achievements stay in Wordplay only.",
+      "notLive": "On. Publishing on Celo hasn't started yet; your choice is saved for when it does.",
+      "notEligible": "On. Your achievements will be published once your account can be.",
+      "eligibleFrom": "On. Your achievements will be published from {date}.",
+      "onPseudonym": "On. New achievements are published under your Wordplay pseudonym.",
+      "onWithWallet": "On. New achievements are published under your Wordplay pseudonym and your wallet address.",
+      "explainTitle": "Before you publish on Celo",
+      "explainPublic": "Anyone can see published achievements: Celo is a public blockchain.",
+      "explainPermanent": "Publishing is permanent. Turning this off later stops new ones, but anything already published stays on Celo.",
+      "explainPseudonym": "We publish a code that stands for you, not your name, nickname or profile.",
+      "explainWallet": "Your wallet address is published with it, so anyone who knows your address can link these achievements to you.",
+      "explainNoWallet": "If you verify a wallet later, its address is published with new achievements.",
+      "explainFree": "It costs you nothing and you don't sign anything: Wordplay pays and publishes.",
+      "confirm": "Publish on Celo",
+      "cancel": "Not now",
+      "offHint": "Already published achievements stay on Celo.",
+      "saveError": "We couldn't save your choice. Try again."
+    }
   }
 }
