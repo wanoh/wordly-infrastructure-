@@ -10,11 +10,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./manifest.json": "./manifest.json"
+    "./manifest.json": "./manifest.json",
+    "./test-vectors/claimId.json": "./test-vectors/claimId.json"
   },
   "files": [
     "dist",
-    "manifest.json"
+    "manifest.json",
+    "test-vectors"
   ],
   "scripts": {
     "build": "tsup",

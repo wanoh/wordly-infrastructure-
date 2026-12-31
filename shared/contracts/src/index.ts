@@ -9,6 +9,7 @@ import {
 
 export { celo, celoSepolia } from 'viem/chains';
 export * from './generated/abis.js';
+export { CLAIM_DOMAIN, claimIdOf } from './claim-id.js';
 export { manifest };
 export * from './types.js';
 

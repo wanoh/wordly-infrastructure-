@@ -8,6 +8,10 @@
     "WalletProof": {
       "sourceName": "contracts/WalletProof.sol",
       "abiSha256": "068fdfccf00fc2276e2ded11a9fe88d5a40519ff27dd8774032584ca7c7e96a8"
+    },
+    "AchievementRegistry": {
+      "sourceName": "contracts/AchievementRegistry.sol",
+      "abiSha256": "c9107b2d5d58add72907f2678a23038daee8da2b7177e320b3a927b3c10a73e6"
     }
   },
   "deployments": {

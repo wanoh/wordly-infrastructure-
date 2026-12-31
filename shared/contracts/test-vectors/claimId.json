@@ -1,0 +1,55 @@
+{
+  "$comment": "AchievementRegistry.claimIdOf parity vectors (Smart Contracts PRD §4.2). claimId = keccak256(abi.encode(keccak256(\"wordplay.achievement.v1\"), playerRef, achievementId, periodKey)). periodKey is a decimal uint64 string. Checked against the contract by smartContracts/test/AchievementRegistry.test.ts and against claimIdOf by shared/contracts/test/claim-id.test.ts.",
+  "domain": "0x5c7e4920322f8be3984c44c529ea281220c2a8165a4a0e112ce15bb9b895acdc",
+  "vectors": [
+    {
+      "description": "one-time achievement (periodKey 0)",
+      "playerRef": "0x24d32dd82070596d034f495cff6abe1ef26c942feca6b47a433a5546e476677d",
+      "achievementId": "0xe5a57cf1831411a2b3f244ee098924865bf0912ea0286971f500e510dea3aec1",
+      "periodKey": "0",
+      "claimId": "0x3c8420e1cac89a868ce4a3c89a56227381b5c970493b777ef086d1a0c5b27fad"
+    },
+    {
+      "description": "monthly achievement (YYYYMM)",
+      "playerRef": "0x24d32dd82070596d034f495cff6abe1ef26c942feca6b47a433a5546e476677d",
+      "achievementId": "0xd3cd0a427b707bd8d3aa392bd34dac1450787f7e9bc7fad1392a46082487da3e",
+      "periodKey": "202612",
+      "claimId": "0xd8ae3bc89d47616dbf4a61c7bd7bef70c9d18ec78cc223f588d23c47ffbe7fba"
+    },
+    {
+      "description": "same achievement, next month",
+      "playerRef": "0x24d32dd82070596d034f495cff6abe1ef26c942feca6b47a433a5546e476677d",
+      "achievementId": "0xd3cd0a427b707bd8d3aa392bd34dac1450787f7e9bc7fad1392a46082487da3e",
+      "periodKey": "202701",
+      "claimId": "0xeef9c13fd5ef02035962fbd38a1cb5006713f32a3612c6e03dba678f1da09bfa"
+    },
+    {
+      "description": "other player, same claim",
+      "playerRef": "0xd7e4884f78f9f1609254ee58553c1a29caecb17adb495901cbecd60725a9a160",
+      "achievementId": "0xd3cd0a427b707bd8d3aa392bd34dac1450787f7e9bc7fad1392a46082487da3e",
+      "periodKey": "202612",
+      "claimId": "0xd596e56bf5cda505cfcf158f9b96920dd592bcebffe8856f51c96cdf67ba8dcb"
+    },
+    {
+      "description": "season number",
+      "playerRef": "0x4ad1baf76c121863e3ab8c2be8d2b6bd9bf936f3f637ff2d80de0855e7064877",
+      "achievementId": "0x8ba692fdf08225bb2bfa82eeb04bc7729cfe86d8dbe03a2e6f0b4e325abddeb9",
+      "periodKey": "3",
+      "claimId": "0x44ba2eb82136eee43ec66ff248584dbf724a685caf51cd8ba10ae297f92ad2d8"
+    },
+    {
+      "description": "max periodKey (uint64 max)",
+      "playerRef": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "achievementId": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "periodKey": "18446744073709551615",
+      "claimId": "0x022c6702824105f7f614d2e9b7dae16491773013491dd4a316c0f18551e0c90e"
+    },
+    {
+      "description": "low-byte values",
+      "playerRef": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "achievementId": "0x0000000000000000000000000000000000000000000000000000000000000002",
+      "periodKey": "1",
+      "claimId": "0x1255a765368844cdc543fa57d1e299c9bde7109eac9df6308a70eb841799063d"
+    }
+  ]
+}

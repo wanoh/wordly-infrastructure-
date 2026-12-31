@@ -23,6 +23,7 @@
     "@nomicfoundation/hardhat-viem": "3.1.0",
     "@nomicfoundation/hardhat-viem-assertions": "3.1.5",
     "@nomicfoundation/ignition-core": "3.1.11",
+    "@openzeppelin/contracts": "5.7.0",
     "@types/node": "catalog:",
     "@wordplay/config": "workspace:*",
     "eslint": "catalog:",

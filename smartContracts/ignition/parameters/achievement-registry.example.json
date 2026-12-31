@@ -1,0 +1,9 @@
+{
+  "AchievementRegistryModule": {
+    "admin": "0x<governance Safe>",
+    "curator": "0x<governance Safe>",
+    "attester": "0x<backend relayer address>",
+    "revoker": "0x<ops Safe>",
+    "pausers": ["0x<ops Safe>", "0x<ops hot key>"]
+  }
+}
