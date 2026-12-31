@@ -87,6 +87,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # node_modules for the OpenZeppelin sources AchievementRegistry imports.
+      - uses: ./.github/actions/setup
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -101,11 +103,14 @@ jobs:
           SOLC=$(sed -n "s/.*SOLC_VERSION = '\(.*\)'.*/\1/p" compiler.ts)
           EVM=$(sed -n "s/.*EVM_VERSION = '\(.*\)'.*/\1/p" compiler.ts)
           solc-select install "$SOLC" && solc-select use "$SOLC"
-          # Compile sources directly with solc (independent of Hardhat's artifact format).
-          # When OpenZeppelin is added (M7-1), install node_modules in this job and add
-          #   --solc-remaps '@openzeppelin/=node_modules/@openzeppelin/'
+          # Compile sources directly with solc (independent of Hardhat's artifact format);
+          # OpenZeppelin resolves from node_modules (pnpm symlinks into ../node_modules/.pnpm,
+          # hence --allow-paths ..) and is excluded from findings
+          # (exclude_dependencies + filter_paths in slither.config.json).
           slither contracts/ --config-file slither.config.json \
-            --compile-force-framework solc --solc-args "--evm-version $EVM"
+            --compile-force-framework solc \
+            --solc-remaps '@openzeppelin/=node_modules/@openzeppelin/' \
+            --solc-args "--evm-version $EVM --optimize --optimize-runs 200 --allow-paths .."
 
   audit:
     name: audit

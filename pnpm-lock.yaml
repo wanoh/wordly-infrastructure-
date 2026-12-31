@@ -449,6 +449,9 @@ importers:
       '@nomicfoundation/ignition-core':
         specifier: 3.1.11
         version: 3.1.11
+      '@openzeppelin/contracts':
+        specifier: 5.7.0
+        version: 5.7.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.7
@@ -1846,6 +1849,9 @@ packages:
 
   '@open-draft/until@3.0.1':
     resolution: {integrity: sha512-s7/9ELP4aP9YZtW7RJaa0Xf3RISaRH9+EFN18FtykJYRHGNrl8f9ymvoNXzjhrjmftFvkQudtuDU9RYhk0xs3A==}
+
+  '@openzeppelin/contracts@5.7.0':
+    resolution: {integrity: sha512-IL2AZpI+7THMzt1u6Cxmc1zLwVnudtUGvrqXQ/HnbLKfQ/8dIWMMQPDwPIjRQzNrlAo4cxZaCGRB/XvwPo9ILA==}
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
@@ -6357,6 +6363,8 @@ snapshots:
       '@nomicfoundation/solidity-analyzer-win32-x64-msvc': 0.1.2
 
   '@open-draft/until@3.0.1': {}
+
+  '@openzeppelin/contracts@5.7.0': {}
 
   '@oxc-project/types@0.156.0': {}
 
