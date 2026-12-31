@@ -9,3 +9,4 @@ export * from './inventory.ts';
 export * from './payments.ts';
 export * from './subscriptions.ts';
 export * from './chain.ts';
+export * from './achievements.ts';

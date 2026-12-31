@@ -16,6 +16,8 @@ import { createChainReader } from './infra/chain.ts';
 import { ChainIndexer, runIndexer } from './modules/blockchain/indexer.ts';
 import { indexerStreams } from './modules/blockchain/streams.ts';
 import { createRelayer } from './modules/blockchain/relayer-factory.ts';
+import { AchievementService } from './modules/achievements/achievement.service.ts';
+import { AttestationProcessor } from './modules/achievements/attestation.service.ts';
 import { startPaymentWorker } from './jobs/payment-verifications.ts';
 import { EntitlementsService } from './modules/subscriptions/entitlements.service.ts';
 import { runSubscriptionLifecycle } from './modules/subscriptions/lifecycle.ts';
@@ -182,6 +184,14 @@ async function startJobs(
     );
     return undefined;
   });
+  // Settles, queues and sends attestations (Backend PRD §12); sends only with a relayer.
+  const attestations = new AttestationProcessor({
+    db,
+    achievements: achievementServiceOf(config, db),
+    sender: relayer?.attestations,
+    chainId: config.CHAIN_ID,
+    maxAttempts: config.ATTESTATION_MAX_ATTEMPTS,
+  });
   const maintenance = await startMaintenance({
     connection,
     db,
@@ -203,6 +213,8 @@ async function startJobs(
         },
       }),
     subscriptionLifecycleEveryMs: config.SUBSCRIPTION_LIFECYCLE_SWEEP_SECONDS * 1000,
+    processAttestations: async () => ({ ...(await attestations.process()) }),
+    attestationEveryMs: config.ATTESTATION_PROCESS_SECONDS * 1000,
     ...(relayer && {
       monitorRelayer: async () => {
         const r = await relayer.relayer.monitor();
@@ -285,6 +297,7 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
   const matches = new MatchService({
     db,
     rewards,
+    achievements: achievementServiceOf(config, db),
     // The worker never starts matches nor scores guesses: those run on the API.
     wordSets: { answers: () => [] },
     sessions: {
@@ -357,6 +370,15 @@ async function startWorker(config: Config, logger: Logger): Promise<void> {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
+}
+
+function achievementServiceOf(config: Config, db: Database): AchievementService {
+  return new AchievementService({
+    db,
+    playerRefSecret: config.PLAYER_REF_SECRET,
+    chainId: config.CHAIN_ID,
+    minAccountAgeDays: config.ATTESTATION_MIN_ACCOUNT_AGE_DAYS,
+  });
 }
 
 /**

@@ -12,6 +12,8 @@ import { LedgerService } from './modules/economy/ledger.service.ts';
 import { RewardService } from './modules/economy/rewards.service.ts';
 import { InventoryService } from './modules/inventory/inventory.service.ts';
 import { inventoryRouter } from './modules/inventory/inventory.routes.ts';
+import { achievementRouter } from './modules/achievements/achievement.routes.ts';
+import { AchievementService } from './modules/achievements/achievement.service.ts';
 import { GamesService } from './modules/games/games.service.ts';
 import { gamesRouter } from './modules/games/games.routes.ts';
 import { GameSessionService } from './modules/games/game-session.service.ts';
@@ -185,12 +187,20 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
   const ledger = new LedgerService(db);
   const rewards = new RewardService({ ledger, logger });
   const inventory = new InventoryService({ db, ledger, entitlements, ...clock });
+  const achievements = new AchievementService({
+    db,
+    playerRefSecret: config.PLAYER_REF_SECRET,
+    chainId: config.CHAIN_ID,
+    minAccountAgeDays: config.ATTESTATION_MIN_ACCOUNT_AGE_DAYS,
+    ...clock,
+  });
   const gameSessions = new GameSessionService({
     db,
     wordSets: deps.wordSets,
     dailyTimeZone: config.DAILY_TZ,
     entitlements,
     rewards,
+    achievements,
     ...clock,
   });
   const roomService = new RoomService({
@@ -215,6 +225,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
     sessions: gameSessions,
     dailyTimeZone: config.DAILY_TZ,
     rewards,
+    achievements,
     rules: {
       durationSeconds: config.MATCH_DURATION_SECONDS,
       countdownSeconds: config.MATCH_COUNTDOWN_SECONDS,
@@ -333,6 +344,7 @@ export function createApiServer(deps: ApiDependencies): ApiServer {
         history: new MatchHistoryService({ db, entitlements, ...clock }),
       }),
       inventoryRouter({ db, sessions, service: inventory }),
+      achievementRouter({ sessions, service: achievements }),
       purchaseRouter({
         db,
         sessions,

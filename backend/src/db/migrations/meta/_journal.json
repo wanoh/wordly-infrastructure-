@@ -141,6 +141,13 @@
       "when": 1798719306289,
       "tag": "0019_relayer_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798724252990,
+      "tag": "0020_achievements",
+      "breakpoints": true
     }
   ]
 }

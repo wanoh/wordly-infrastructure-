@@ -14,3 +14,4 @@ export * from './rooms.js';
 export * from './socket.js';
 export type * from './wallet.js';
 export * from './subscriptions.js';
+export * from './achievements.js';

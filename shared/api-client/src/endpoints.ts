@@ -1,4 +1,8 @@
 import {
+  AchievementsResponse,
+  MyAchievementsResponse,
+  OnchainPublishView,
+  SetOnchainConsentRequest,
   CreatePurchaseRequest,
   GemProductsResponse,
   PaymentOptionsQuery,
@@ -383,6 +387,31 @@ export const ENDPOINTS = {
     response: InventoryView,
     auth: true,
     // Setting a slot to the same item again is a no-op.
+    retrySafe: true,
+  }),
+
+  // Achievements (Backend PRD §12). Awards are server-side; the app only reads them.
+  getAchievements: endpoint({
+    method: 'GET',
+    path: '/v1/achievements',
+    response: AchievementsResponse,
+    auth: false,
+    retrySafe: true,
+  }),
+  getMyAchievements: endpoint({
+    method: 'GET',
+    path: '/v1/me/achievements',
+    response: MyAchievementsResponse,
+    auth: true,
+    retrySafe: true,
+  }),
+  setOnchainConsent: endpoint({
+    method: 'PUT',
+    path: '/v1/me/consents/onchain',
+    body: SetOnchainConsentRequest,
+    response: OnchainPublishView,
+    auth: true,
+    // Setting the same choice again is a no-op.
     retrySafe: true,
   }),
 

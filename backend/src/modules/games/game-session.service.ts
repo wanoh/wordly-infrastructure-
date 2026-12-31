@@ -32,6 +32,7 @@ import {
   type SessionRecord,
 } from './session-view.ts';
 import { projectStats, type DailyResult, type StatsProjection } from './stats.ts';
+import type { AchievementService } from '../achievements/achievement.service.ts';
 import type { RewardService } from '../economy/rewards.service.ts';
 import type { Entitlements } from '../subscriptions/entitlements.service.ts';
 import { requireFormat } from '../subscriptions/gates.ts';
@@ -45,6 +46,8 @@ export interface GameSessionServiceOptions {
   entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   /** Daily completion and streak rewards (Backend PRD §9); none when absent. */
   rewards?: Pick<RewardService, 'forDaily' | 'grantedFor'>;
+  /** Achievements earned by a won daily (Backend PRD §12); none when absent. */
+  achievements?: Pick<AchievementService, 'onDaily'>;
   now?: () => Date;
 }
 
@@ -89,6 +92,7 @@ export class GameSessionService {
   readonly #tz: string;
   readonly #entitlements: Pick<Entitlements, 'feature' | 'consumeLimit'>;
   readonly #rewards: GameSessionServiceOptions['rewards'];
+  readonly #achievements: GameSessionServiceOptions['achievements'];
   readonly #now: () => Date;
 
   constructor(options: GameSessionServiceOptions) {
@@ -97,6 +101,7 @@ export class GameSessionService {
     this.#tz = options.dailyTimeZone;
     this.#entitlements = options.entitlements;
     this.#rewards = options.rewards;
+    this.#achievements = options.achievements;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -342,6 +347,15 @@ export class GameSessionService {
         const refreshed = await this.#refreshStats(tx, updated);
         stats = refreshed.view;
         rewards = await this.#dailyRewards(tx, updated, refreshed);
+        if (refreshed.puzzleDate !== null) {
+          const latest = refreshed.projection.lastDailyDate === refreshed.puzzleDate;
+          await this.#achievements?.onDaily(tx, {
+            playerId: updated.playerId,
+            sessionId: updated.id,
+            status: updated.status,
+            streak: latest ? refreshed.projection.currentStreak : 0,
+          });
+        }
       }
       return {
         kind: 'ok' as const,
