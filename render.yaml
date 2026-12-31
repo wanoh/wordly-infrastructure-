@@ -72,6 +72,14 @@ envVarGroups:
         value: '0x2307a82B193de1bACD47fd304b7063B3A0F9032D'
       - key: CHAIN_RPC_URL
         value: https://forno.celo-sepolia.celo-testnet.org
+      # Chain indexer inside the API, like WORKER_IN_API (no free background worker). It
+      # catches up from its cursors whenever the free API wakes. Polls every 15 s (not the
+      # 5 s default) to keep idle database load low on the free plan (DECISIONS_LOG M7-2).
+      # Add ACHIEVEMENT_REGISTRY_ADDRESS once it is deployed (smartContracts/docs/RUNBOOK.md).
+      - key: INDEXER_IN_API
+        value: 'true'
+      - key: INDEXER_POLL_SECONDS
+        value: '15'
       # Payments stay off until finance creates the staging treasury Safe (M5-8,
       # docs/runbooks/treasury.md §2). Then add, all public values:
       #   TREASURY_ADDRESS=<Safe on Celo Sepolia>

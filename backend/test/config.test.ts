@@ -100,6 +100,30 @@ describe('loadConfig', () => {
     expect(loadConfig(testEnv({ WORKER_IN_API: 'true' })).WORKER_IN_API).toBe(true);
   });
 
+  it('indexer defaults follow Backend PRD §13 and it needs an RPC URL to run', () => {
+    const config = loadConfig(testEnv());
+    expect(config.INDEXER_IN_API).toBe(false);
+    expect(config.INDEXER_POLL_SECONDS).toBe(5);
+    expect(config.INDEXER_BLOCK_RANGE).toBe(2000);
+    expect(config.INDEXER_REORG_DEPTH).toBe(50);
+    expect(config.INDEXER_LAG_ALERT_BLOCKS).toBe(120);
+    expect(config.INDEXER_START_BLOCK).toBeUndefined();
+    expect(() => loadConfig(testEnv({ INDEXER_BLOCK_RANGE: '2001' }))).toThrow(ConfigError);
+    expect(() => loadConfig(testEnv({ PROCESS_TYPE: 'indexer' }))).toThrow(
+      /CHAIN_RPC_URL: is required to run the indexer/,
+    );
+    expect(() => loadConfig(testEnv({ INDEXER_IN_API: 'true' }))).toThrow(
+      /CHAIN_RPC_URL: is required to run the indexer/,
+    );
+    expect(() =>
+      loadConfig(testEnv({ ACHIEVEMENT_REGISTRY_ADDRESS: `0x${'1'.repeat(40)}` })),
+    ).toThrow(/CHAIN_RPC_URL: is required when ACHIEVEMENT_REGISTRY_ADDRESS is set/);
+    expect(
+      loadConfig(testEnv({ PROCESS_TYPE: 'indexer', CHAIN_RPC_URL: 'https://rpc.example' }))
+        .PROCESS_TYPE,
+    ).toBe('indexer');
+  });
+
   it('accepts a valid IANA time zone', () => {
     expect(loadConfig(testEnv({ DAILY_TZ: 'Africa/Lagos' })).DAILY_TZ).toBe('Africa/Lagos');
   });

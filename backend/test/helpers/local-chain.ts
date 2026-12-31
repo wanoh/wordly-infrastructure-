@@ -66,6 +66,10 @@ export interface LocalChain {
   transfer(token: Address, from: Address, to: Address, value: bigint): Promise<Hex>;
   /** Mines `blocks` empty blocks (for confirmations). */
   mine(blocks: number): Promise<void>;
+  /** `evm_snapshot`: the id to revert to. */
+  snapshot(): Promise<Hex>;
+  /** `evm_revert`: drops every block after the snapshot (then mine to fork the chain). */
+  revert(id: Hex): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -183,6 +187,10 @@ export async function startLocalChain(timeoutMs = 120_000): Promise<LocalChain> 
     },
     async mine(blocks) {
       await test.mine({ blocks });
+    },
+    snapshot: () => test.snapshot(),
+    async revert(id) {
+      await test.revert({ id });
     },
     async stop() {
       if (child.exitCode !== null) return;

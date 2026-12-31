@@ -81,6 +81,14 @@ export const EnvSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    /**
+     * Also run the chain indexer inside the `api` process (staging on Render's free tier,
+     * like WORKER_IN_API). Production runs a separate `indexer` process.
+     */
+    INDEXER_IN_API: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     /**
      * Reverse-proxy hops in front of the API (Express `trust proxy`). 0 = use the socket
@@ -110,6 +118,21 @@ export const EnvSchema = z
     CHAIN_RPC_URL: z.url({ protocol: /^https?$/u }).optional(),
     /** Second JSON-RPC endpoint, used when CHAIN_RPC_URL fails (Backend PRD §10). */
     CHAIN_RPC_URL_FALLBACK: z.url({ protocol: /^https?$/u }).optional(),
+    /** Deployed `AchievementRegistry` (M7-1). Unset → the indexer skips its stream. */
+    ACHIEVEMENT_REGISTRY_ADDRESS: Address.optional(),
+    /** Chain indexer (Backend PRD §13). Seconds between polls once caught up. */
+    INDEXER_POLL_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
+    /** Most blocks per `getLogs` range (the PRD caps it at 2 000). */
+    INDEXER_BLOCK_RANGE: z.coerce.number().int().min(1).max(2000).default(2000),
+    /** Blocks to rewind when the last indexed block's hash changed (reorg). */
+    INDEXER_REORG_DEPTH: z.coerce.number().int().min(1).max(1000).default(50),
+    /** Warn when a stream is this many blocks behind the head (Backend PRD §14). */
+    INDEXER_LAG_ALERT_BLOCKS: z.coerce.number().int().min(1).default(120),
+    /**
+     * First block for a stream with no cursor yet. Unset → the contract's deploy block from
+     * `@wordplay/contracts` when the address matches it, else the current confirmed head.
+     */
+    INDEXER_START_BLOCK: z.coerce.number().int().min(0).optional(),
     /** Payments (General PRD §11.1, D-02). Unset treasury → payments answer CHAIN_UNAVAILABLE. */
     TREASURY_ADDRESS: Address.optional(),
     /**
@@ -240,6 +263,20 @@ export const EnvSchema = z
         code: 'custom',
         path: ['CHAIN_RPC_URL'],
         message: 'is required when WALLET_PROOF_ADDRESS is set',
+      });
+    }
+    if (env.ACHIEVEMENT_REGISTRY_ADDRESS !== undefined && env.CHAIN_RPC_URL === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHAIN_RPC_URL'],
+        message: 'is required when ACHIEVEMENT_REGISTRY_ADDRESS is set',
+      });
+    }
+    if ((env.PROCESS_TYPE === 'indexer' || env.INDEXER_IN_API) && env.CHAIN_RPC_URL === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHAIN_RPC_URL'],
+        message: 'is required to run the indexer',
       });
     }
     if (env.TREASURY_ADDRESS !== undefined) {

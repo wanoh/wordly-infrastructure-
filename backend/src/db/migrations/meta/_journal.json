@@ -127,6 +127,13 @@
       "when": 1798244028759,
       "tag": "0017_subscription_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798715824031,
+      "tag": "0018_chain_indexer",
+      "breakpoints": true
     }
   ]
 }
