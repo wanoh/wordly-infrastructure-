@@ -76,6 +76,9 @@ envVarGroups:
       # catches up from its cursors whenever the free API wakes. Polls every 15 s (not the
       # 5 s default) to keep idle database load low on the free plan (DECISIONS_LOG M7-2).
       # Add ACHIEVEMENT_REGISTRY_ADDRESS once it is deployed (smartContracts/docs/RUNBOOK.md).
+      # Relayer (M7-3): off until the KMS key exists (RUNBOOK.md §7). Then set, by hand:
+      #   RELAYER_SIGNER=kms, RELAYER_KMS_KEY_ID, AWS_REGION, RELAYER_DAILY_BUDGET_WEI
+      #   and, as secrets (sync: false), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
       - key: INDEXER_IN_API
         value: 'true'
       - key: INDEXER_POLL_SECONDS

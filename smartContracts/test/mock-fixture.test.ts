@@ -96,3 +96,13 @@ describe('MockSafe fixture', async () => {
     );
   });
 });
+
+/** The real AchievementRegistry, deployed by the backend relayer tests (M7-3). */
+describe('AchievementRegistry fixture', () => {
+  it('matches the compiled artifact', async () => {
+    const registryFixture = load('achievement-registry.json');
+    const artifact = await hre.artifacts.readArtifact('AchievementRegistry');
+    assert.deepEqual(registryFixture.abi, artifact.abi);
+    assert.equal(registryFixture.bytecode, artifact.bytecode);
+  });
+});

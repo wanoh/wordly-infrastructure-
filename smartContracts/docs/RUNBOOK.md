@@ -128,6 +128,9 @@ own owner management for ordinary owner swaps.
 ## 5. Relayer key compromise
 
 The impact is limited to spam attestations: the key holds only `ATTESTER_ROLE` (PRD §8).
+Signs of it: the backend logs **`relayer nonce used elsewhere`** (error level). That
+means a transaction the backend never recorded used the relayer's nonce, so someone else
+is signing with the key. Treat it as a compromise.
 1. **Pause** (§2): hot key or ops Safe. Turn `attestations.enabled` off.
 2. **Rotate** (§4): create a new KMS key, `grantRole(ATTESTER_ROLE, newRelayer)`, then
    `revokeRole(ATTESTER_ROLE, oldRelayer)` from the governance Safe. Fund the new address
@@ -146,4 +149,36 @@ The impact is limited to spam attestations: the key holds only `ATTESTER_ROLE` (
 - The indexer records every registry event: `AchievementDefined`,
   `AchievementAttested`, `AttestationRevoked`, `Paused`/`Unpaused`, and role and
   admin-transfer events. Any role or admin event is unusual and alerts ops.
-- An alert fires when the relayer balance or the daily budget runs low (M7-3, SC-008).
+- Relayer alerts are log lines from the worker's `relayer.monitor` job (every
+  `RELAYER_MONITOR_SECONDS`). Alert on these messages:
+
+| Log message | Level | Meaning and action |
+|---|---|---|
+| `relayer balance low` | warn | Balance under `RELAYER_MIN_BALANCE_WEI`. Top the relayer address up with CELO (a little, within a few days' budget) |
+| `relayer budget reached` | warn | Today's fees and pending fee caps would pass `RELAYER_DAILY_BUDGET_WEI`; sends wait for the next UTC day. Raise the budget only if the volume is expected |
+| `relayer tx stuck` | warn | A transaction was fee-bumped `RELAYER_MAX_ATTEMPTS` times and is still unmined. Check the network and the fee market |
+| `relayer tx reverted` | warn | An `attestBatch` was mined but reverted: the registry is probably paused or the role was revoked |
+| `relayer nonce used elsewhere` | error | Possible key compromise: §5 |
+| `relayer does not hold ATTESTER_ROLE` | warn | At boot: grant the role (§4) or fix `RELAYER_KMS_KEY_ID` |
+| `indexer lag` | warn | The indexer is more than `INDEXER_LAG_ALERT_BLOCKS` blocks behind |
+
+## 7. Relayer setup (AWS KMS)
+
+The backend signs with an AWS KMS key that never leaves AWS. There is no AWS SDK: the
+backend signs its own KMS requests (SigV4).
+1. In the AWS account, in the region you will set as `AWS_REGION`, create a KMS key:
+   asymmetric, **Sign and verify**, key spec **ECC_SECG_P256K1**. Give it an alias such
+   as `alias/wordplay-relayer-staging`. Use one key per environment.
+2. Create an IAM user for the backend. Its only policy allows `kms:Sign` and
+   `kms:GetPublicKey` on that one key ARN, with `aws:SourceIp` limited to the host's
+   outbound IPs (DECISIONS_LOG M1-9). Create an access key for it.
+3. Set `RELAYER_SIGNER=kms`, `RELAYER_KMS_KEY_ID`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and
+   `AWS_SECRET_ACCESS_KEY` (as secrets), and `RELAYER_DAILY_BUDGET_WEI`. Optionally set
+   `RELAYER_MIN_BALANCE_WEI`.
+4. Start the worker. It logs `relayer ready` with the relayer address, which is derived
+   from the KMS public key. It also logs `relayer does not hold ATTESTER_ROLE` until step 5.
+5. Pass that address as `attester` when deploying the registry (§1), or grant it
+   `ATTESTER_ROLE` from the governance Safe (§4). Fund it with a little CELO.
+6. To rotate the key: create the new key, give the new address the role, switch
+   `RELAYER_KMS_KEY_ID`, then revoke the old address's role and disable the old key (§4).
+   Wait until `chain_transactions` has no `pending` rows from the old address first.

@@ -34,6 +34,7 @@ describe('db schema', () => {
       'audit_logs',
       'auth_identities',
       'chain_events',
+      'chain_transactions',
       'consents',
       'cosmetic_items',
       'daily_challenges',

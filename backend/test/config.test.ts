@@ -124,6 +124,69 @@ describe('loadConfig', () => {
     ).toBe('indexer');
   });
 
+  describe('relayer (M7-3)', () => {
+    const base = {
+      ACHIEVEMENT_REGISTRY_ADDRESS: `0x${'1'.repeat(40)}`,
+      CHAIN_RPC_URL: 'https://rpc.example',
+      RELAYER_DAILY_BUDGET_WEI: '500000000000000000',
+    };
+    const key = `0x${'ab'.repeat(32)}`;
+    const kms = {
+      RELAYER_SIGNER: 'kms',
+      RELAYER_KMS_KEY_ID: 'alias/wordplay-relayer',
+      AWS_REGION: 'eu-central-1',
+      AWS_ACCESS_KEY_ID: 'AKIAEXAMPLEEXAMPLE',
+      AWS_SECRET_ACCESS_KEY: 'secretsecretsecretsecret',
+    };
+
+    it('is off by default and parses amounts as bigint', () => {
+      expect(loadConfig(testEnv()).RELAYER_SIGNER).toBeUndefined();
+      const config = loadConfig(testEnv({ ...base, ...kms }));
+      expect(config.RELAYER_DAILY_BUDGET_WEI).toBe(500_000_000_000_000_000n);
+      expect(config.RELAYER_TX_TIMEOUT_SECONDS).toBe(120);
+      expect(config.RELAYER_FEE_BUMP_PERCENT).toBe(20);
+      expect(config.RELAYER_MAX_ATTEMPTS).toBe(3);
+      expect(() =>
+        loadConfig(testEnv({ ...base, ...kms, RELAYER_DAILY_BUDGET_WEI: '1.5' })),
+      ).toThrow(/RELAYER_DAILY_BUDGET_WEI: must be a whole number of wei/);
+    });
+
+    it('needs the registry, an RPC URL, a budget and the KMS settings', () => {
+      expect(() => loadConfig(testEnv({ RELAYER_SIGNER: 'kms' }))).toThrow(
+        /ACHIEVEMENT_REGISTRY_ADDRESS: is required when RELAYER_SIGNER is set[\s\S]*RELAYER_DAILY_BUDGET_WEI[\s\S]*RELAYER_KMS_KEY_ID: is required when RELAYER_SIGNER=kms/,
+      );
+    });
+
+    it('allows the env key in local development only, and never echoes it', () => {
+      const local = loadConfig(
+        testEnv({ ...base, RELAYER_SIGNER: 'env', RELAYER_PRIVATE_KEY: key }),
+      );
+      expect(local.RELAYER_SIGNER).toBe('env');
+      let message = '';
+      try {
+        loadConfig(
+          testEnv({
+            ...base,
+            ...prod,
+            DEPLOY_ENV: 'staging',
+            SESSION_SECRET: 'a'.repeat(32),
+            DEVICE_CRED_PEPPER: 'b'.repeat(32),
+            PLAYER_REF_SECRET: 'c'.repeat(32),
+            RELAYER_SIGNER: 'env',
+            RELAYER_PRIVATE_KEY: key,
+          }),
+        );
+      } catch (err) {
+        message = String(err);
+      }
+      expect(message).toMatch(/RELAYER_SIGNER: env is for local development only; use kms/);
+      expect(message).not.toContain(key.slice(2));
+      expect(() => loadConfig(testEnv({ RELAYER_PRIVATE_KEY: key }))).toThrow(
+        /RELAYER_PRIVATE_KEY: is only read with RELAYER_SIGNER=env/,
+      );
+    });
+  });
+
   it('accepts a valid IANA time zone', () => {
     expect(loadConfig(testEnv({ DAILY_TZ: 'Africa/Lagos' })).DAILY_TZ).toBe('Africa/Lagos');
   });

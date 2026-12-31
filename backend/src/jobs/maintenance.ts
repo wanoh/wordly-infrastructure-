@@ -14,6 +14,7 @@ export const MAINTENANCE_JOBS = {
   cosmeticsUnequip: 'cosmetics.unequip_lapsed',
   paymentsReconcile: 'payments.reconcile',
   subscriptionsLifecycle: 'subscriptions.lifecycle',
+  relayerMonitor: 'relayer.monitor',
 } as const;
 
 export interface MaintenanceOptions {
@@ -38,6 +39,9 @@ export interface MaintenanceOptions {
   /** Pass transitions, reminders, cache drop and unequip (Backend PRD §11); unset = off. */
   runSubscriptionLifecycle?: () => Promise<Record<string, number>>;
   subscriptionLifecycleEveryMs?: number;
+  /** Relayer tx monitor and balance alert (Backend PRD §13); unset when no relayer. */
+  monitorRelayer?: () => Promise<Record<string, number | string>>;
+  relayerMonitorEveryMs?: number;
   /** BullMQ key prefix; tests use their own. */
   prefix?: string;
   now?: () => Date;
@@ -96,6 +100,19 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
       { every: options.subscriptionLifecycleEveryMs ?? 3_600_000 },
       {
         name: MAINTENANCE_JOBS.subscriptionsLifecycle,
+        opts: { removeOnComplete: 100, removeOnFail: 500 },
+      },
+    );
+  }
+
+  if (options.monitorRelayer === undefined) {
+    await queue.removeJobScheduler(MAINTENANCE_JOBS.relayerMonitor);
+  } else {
+    await queue.upsertJobScheduler(
+      MAINTENANCE_JOBS.relayerMonitor,
+      { every: options.relayerMonitorEveryMs ?? 30_000 },
+      {
+        name: MAINTENANCE_JOBS.relayerMonitor,
         opts: { removeOnComplete: 100, removeOnFail: 500 },
       },
     );
@@ -172,6 +189,14 @@ export async function startMaintenance(options: MaintenanceOptions): Promise<Mai
           if (Object.values(result).some((n) => n > 0)) {
             logger.info(result, 'subscription lifecycle');
           }
+          return result;
+        }
+        case MAINTENANCE_JOBS.relayerMonitor: {
+          const result = (await options.monitorRelayer?.()) ?? {};
+          const changed = Object.entries(result).some(
+            ([k, v]) => k !== 'balanceWei' && typeof v === 'number' && v > 0,
+          );
+          if (changed) logger.info(result, 'relayer monitor');
           return result;
         }
         default:

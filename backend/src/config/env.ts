@@ -3,6 +3,12 @@ import { z } from 'zod';
 
 const secret = z.string().min(32, 'must be at least 32 characters');
 
+/** A wei amount: decimal digits on the wire, bigint in code (CLAUDE.md rule 6). */
+const wei = z
+  .string()
+  .regex(/^\d{1,78}$/u, 'must be a whole number of wei')
+  .transform((v) => BigInt(v));
+
 const origin = z.url().refine((value) => new URL(value).origin === value, {
   error: 'must be a bare origin like https://mini.example.com (no path or trailing slash)',
 });
@@ -120,6 +126,34 @@ export const EnvSchema = z
     CHAIN_RPC_URL_FALLBACK: z.url({ protocol: /^https?$/u }).optional(),
     /** Deployed `AchievementRegistry` (M7-1). Unset → the indexer skips its stream. */
     ACHIEVEMENT_REGISTRY_ADDRESS: Address.optional(),
+    /**
+     * Relayer (Backend PRD §12–13): who signs `attestBatch`. Unset → no relayer. `kms` =
+     * AWS KMS secp256k1 key (staging, production; DECISIONS_LOG M1-9); `env` =
+     * RELAYER_PRIVATE_KEY, local development only.
+     */
+    RELAYER_SIGNER: z.enum(['kms', 'env']).optional(),
+    RELAYER_PRIVATE_KEY: z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{64}$/u, 'must be a 0x-prefixed 32-byte hex key')
+      .optional(),
+    /** KMS key id, ARN or alias (`alias/…`) of the relayer key (KeySpec ECC_SECG_P256K1). */
+    RELAYER_KMS_KEY_ID: z.string().min(1).optional(),
+    AWS_REGION: z
+      .string()
+      .regex(/^[a-z]{2}(-[a-z]+)+-\d$/u, 'must be an AWS region')
+      .optional(),
+    AWS_ACCESS_KEY_ID: z.string().min(16).optional(),
+    AWS_SECRET_ACCESS_KEY: z.string().min(16).optional(),
+    AWS_SESSION_TOKEN: z.string().min(1).optional(),
+    /** Most wei the relayer commits per UTC day (fees paid + pending fee caps). */
+    RELAYER_DAILY_BUDGET_WEI: wei.optional(),
+    /** Warn "relayer balance low" under this; default = one day's budget. */
+    RELAYER_MIN_BALANCE_WEI: wei.optional(),
+    /** Unmined after this long → re-check, rebroadcast or fee-bump (PRD §13: 2 minutes). */
+    RELAYER_TX_TIMEOUT_SECONDS: z.coerce.number().int().min(30).default(120),
+    RELAYER_FEE_BUMP_PERCENT: z.coerce.number().int().min(10).max(200).default(20),
+    RELAYER_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+    RELAYER_MONITOR_SECONDS: z.coerce.number().int().min(5).default(30),
     /** Chain indexer (Backend PRD §13). Seconds between polls once caught up. */
     INDEXER_POLL_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
     /** Most blocks per `getLogs` range (the PRD caps it at 2 000). */
@@ -270,6 +304,43 @@ export const EnvSchema = z
         code: 'custom',
         path: ['CHAIN_RPC_URL'],
         message: 'is required when ACHIEVEMENT_REGISTRY_ADDRESS is set',
+      });
+    }
+    if (env.RELAYER_SIGNER !== undefined) {
+      const need = (key: keyof typeof env, why: string) => {
+        if (env[key] === undefined) {
+          ctx.addIssue({ code: 'custom', path: [key], message: `is required ${why}` });
+        }
+      };
+      need('ACHIEVEMENT_REGISTRY_ADDRESS', 'when RELAYER_SIGNER is set');
+      need('CHAIN_RPC_URL', 'when RELAYER_SIGNER is set');
+      need('RELAYER_DAILY_BUDGET_WEI', 'when RELAYER_SIGNER is set');
+      if (env.RELAYER_SIGNER === 'env') {
+        need('RELAYER_PRIVATE_KEY', 'when RELAYER_SIGNER=env');
+        // Backend PRD §13: an env key only in local development.
+        if (env.DEPLOY_ENV !== 'local') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['RELAYER_SIGNER'],
+            message: 'env is for local development only; use kms',
+          });
+        }
+      } else {
+        for (const key of [
+          'RELAYER_KMS_KEY_ID',
+          'AWS_REGION',
+          'AWS_ACCESS_KEY_ID',
+          'AWS_SECRET_ACCESS_KEY',
+        ] as const) {
+          need(key, 'when RELAYER_SIGNER=kms');
+        }
+      }
+    }
+    if (env.RELAYER_PRIVATE_KEY !== undefined && env.RELAYER_SIGNER !== 'env') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RELAYER_PRIVATE_KEY'],
+        message: 'is only read with RELAYER_SIGNER=env; remove it',
       });
     }
     if ((env.PROCESS_TYPE === 'indexer' || env.INDEXER_IN_API) && env.CHAIN_RPC_URL === undefined) {
