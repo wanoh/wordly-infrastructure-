@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import type { AchievementsLabels } from '../../achievements/model';
 import { AppPage, messagesFor } from '../../components/app-page';
 import type { ProfileFormLabels } from '../../profile/profile-fields';
 import { SettingsScreen, type SettingsScreenLabels } from '../../settings/settings-screen';
@@ -13,10 +14,11 @@ export default async function SettingsPage() {
     title: (await getTranslations('pages'))('settings'),
     settings: await messagesFor<SettingsScreenLabels['settings']>('settings'),
     form: await messagesFor<ProfileFormLabels>('profileForm'),
+    onchain: (await messagesFor<AchievementsLabels>('achievements')).onchain,
   };
   return (
     <AppPage auth>
-      <SettingsScreen labels={labels} />
+      <SettingsScreen labels={labels} locale={await getLocale()} />
     </AppPage>
   );
 }

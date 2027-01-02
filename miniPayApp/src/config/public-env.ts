@@ -56,8 +56,9 @@ export const PublicEnvSchema = z
       .regex(/^0x[0-9a-fA-F]{40}$/u, 'must be an address')
       .optional(),
     /**
-     * Block explorer link for a payment hash on NEXT_PUBLIC_CHAIN_ID; `{hash}` is replaced
-     * by the transaction hash (e.g. https://celoscan.io/tx/{hash}). Unset: hash only.
+     * Block explorer link for a transaction on NEXT_PUBLIC_CHAIN_ID (payments, published
+     * achievements); `{hash}` is replaced by the hash (e.g. https://celoscan.io/tx/{hash}).
+     * Unset: payments show the hash only, achievements no link.
      */
     NEXT_PUBLIC_EXPLORER_TX_URL: httpsUrl
       .refine((value) => value.includes('{hash}'), { error: 'must contain {hash}' })

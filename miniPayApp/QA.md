@@ -150,6 +150,20 @@ USDm and USDC on Celo Sepolia (and one wallet with none, for Add Cash).
 | 32 | Add Cash | Wallet without enough of any stablecoin: tap a pack | "Add cash" opens MiniPay's add-cash screen (if the deeplink is configured) | | |
 | 33 | Cosmetics | Cosmetics tab: buy an item with gems, equip it, remove it | Gems drop by the price once (double-tap buys once); Equipped/Equip toggles; not enough gems → message and switch to Gems | | |
 
+### Achievements and "Publish on Celo" (M7-5): one phone
+
+Backend with the starter achievements seeded (`seed:all`). For rows 37–38 also: the
+worker running with a relayer (runbook §7–8) and `attestations.enabled` on.
+
+| # | Check | Steps | Expected | Result | Notes |
+|---|---|---|---|---|---|
+| 34 | List | Profile with a new player | "Achievements": "0 of 5 earned", every card "Not earned yet"; First win says it unlocks a profile badge; no "Connect wallet" anywhere | | |
+| 35 | Earn | Win today's daily, open Profile | First win shows "Earned <date>" and the summary "1 of 5 earned"; the gem balance rose only by the daily reward (achievements pay no gems) | | |
+| 36 | Opt in | Settings → Publish on Celo → tap the switch | The explanation opens first (public, permanent, pseudonym, wallet line); nothing is saved until "Publish on Celo"; "Not now" closes it with the switch off. MiniPay asks for **nothing** (no signature, no transaction) | | |
+| 37 | Status | Opted in, flag on: open Profile after a minute | First win: "Waiting to be published on Celo" → "Publishing on Celo…" → "Published on Celo" with "View on the block explorer" opening the transaction on Celo Sepolia | | |
+| 38 | Opt out | Switch off in Settings | Saved at once; status line "Off"; a published achievement keeps its link; one still waiting shows "Not published on Celo" | | |
+| 39 | Not live | Flag off, opted in | Status line says publishing hasn't started and the choice is saved | | |
+
 ## 5. Results
 
 Copy this block once per device.

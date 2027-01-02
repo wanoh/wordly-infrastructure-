@@ -5,6 +5,8 @@ import { Button } from '@wordplay/ui';
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 import type messages from '../../messages/en.json';
+import { OnchainConsent } from '../achievements/onchain-consent';
+import type { OnchainLabels } from '../achievements/model';
 import { authActions } from '../auth/loader';
 import { useProfile, useProfileOptions } from '../data/profile';
 import { ProfileFields, type ProfileFormLabels } from '../profile/profile-fields';
@@ -17,12 +19,19 @@ export interface SettingsScreenLabels {
   title: string;
   settings: SettingsLabels;
   form: ProfileFormLabels;
+  onchain: OnchainLabels;
 }
 
 const sectionTitle = 'text-lg font-bold';
 
-/** MiniPay PRD §4 `/settings`: profile edit, display, sign out (M3-4 scope). */
-export function SettingsScreen({ labels }: { labels: SettingsScreenLabels }) {
+/** MiniPay PRD §4 `/settings`: profile edit, display, on-chain consent, sign out. */
+export function SettingsScreen({
+  labels,
+  locale,
+}: {
+  labels: SettingsScreenLabels;
+  locale: string;
+}) {
   const profile = useProfile();
   const options = useProfileOptions();
   const t = labels.settings;
@@ -75,6 +84,8 @@ export function SettingsScreen({ labels }: { labels: SettingsScreenLabels }) {
         </h2>
         <PaletteToggle label={t.contrast} hint={t.contrastHint} />
       </section>
+
+      <OnchainConsent labels={labels.onchain} locale={locale} />
 
       <section aria-labelledby="settings-account" className="flex flex-col gap-3">
         <h2 id="settings-account" className={sectionTitle}>
